@@ -92,14 +92,18 @@ test("esiste un pulsante di avvio dell'applicazione", () => {
 test('il pulsante di build Linux costruisce e certifica senza bumpare', () => {
   // Costruire i pacchetti non deve mai cambiare la versione: il pulsante usa la
   // catena certificata, non uno degli script `dist:bump*`.
-  const xml = readText('.idea', 'runConfigurations', 'Build_Linux.xml')
-  const script = xmlValue(xml, 'script')
-  assert.equal(script, 'package:linux')
-  assert.doesNotMatch(manifest.scripts[script], /version:bump|dist:bump/)
+  // Il nome del file segue il nome visibile in IntelliJ e può cambiare: conta lo script.
+  const scripts = readdirSync(runConfigDir)
+    .filter((name) => name.endsWith('.xml'))
+    .map((file) => ({ file, script: xmlValue(readFileSync(path.join(runConfigDir, file), 'utf8'), 'script') }))
+  assert.ok(
+    scripts.some(({ script }) => script === 'package:linux'),
+    'una configurazione IntelliJ lancia la build Linux certificata (package:linux)',
+  )
+  assert.doesNotMatch(manifest.scripts['package:linux'], /version:bump|dist:bump/)
 
-  for (const file of readdirSync(runConfigDir).filter((name) => name.endsWith('.xml'))) {
-    const configured = xmlValue(readFileSync(path.join(runConfigDir, file), 'utf8'), 'script')
-    assert.doesNotMatch(configured, /bump/, `${file}: nessun pulsante deve bumpare la versione`)
+  for (const { file, script } of scripts) {
+    assert.doesNotMatch(script ?? '', /bump/, `${file}: nessun pulsante deve bumpare la versione`)
   }
 })
 
