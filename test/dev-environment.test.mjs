@@ -88,3 +88,38 @@ test("esiste un pulsante di avvio dell'applicazione", () => {
   assert.ok(scripts.includes('dev'), 'manca la configurazione di avvio in sviluppo')
   assert.ok(scripts.includes('start'), "manca la configurazione di build e avvio")
 })
+
+test('il pulsante di build Linux costruisce e certifica senza bumpare', () => {
+  // Costruire i pacchetti non deve mai cambiare la versione: il pulsante usa la
+  // catena certificata, non uno degli script `dist:bump*`.
+  const xml = readText('.idea', 'runConfigurations', 'Build_Linux.xml')
+  const script = xmlValue(xml, 'script')
+  assert.equal(script, 'package:linux')
+  assert.doesNotMatch(manifest.scripts[script], /version:bump|dist:bump/)
+
+  for (const file of readdirSync(runConfigDir).filter((name) => name.endsWith('.xml'))) {
+    const configured = xmlValue(readFileSync(path.join(runConfigDir, file), 'utf8'), 'script')
+    assert.doesNotMatch(configured, /bump/, `${file}: nessun pulsante deve bumpare la versione`)
+  }
+})
+
+test('la suite e2e dai sorgenti non apre mai finestre sul display reale di Linux', async () => {
+  const { e2eCommand } = await import('../scripts/run-e2e.js')
+  const env = { DISPLAY: ':0', WAYLAND_DISPLAY: 'wayland-0', PATH: '/usr/bin' }
+
+  const wrapped = e2eCommand({ platform: 'linux', env, xvfbRun: '/usr/bin/xvfb-run', args: ['e2e/shell.spec.js'] })
+  assert.equal(wrapped.command, '/usr/bin/xvfb-run')
+  assert.deepEqual(wrapped.args, ['-a', 'npx', 'playwright', 'test', 'e2e/shell.spec.js'])
+  assert.equal(wrapped.env.WAYLAND_DISPLAY, undefined)
+  assert.equal(wrapped.env.PDFIX_E2E_VIRTUAL, '1')
+
+  // Già sotto display virtuale: niente secondo Xvfb.
+  const nested = e2eCommand({ platform: 'linux', env: { ...env, PDFIX_E2E_VIRTUAL: '1' }, xvfbRun: '/usr/bin/xvfb-run', args: [] })
+  assert.equal(nested.command, 'npx')
+
+  assert.throws(() => e2eCommand({ platform: 'linux', env, xvfbRun: null, args: [] }), /xvfb-run non trovato/)
+  assert.equal(e2eCommand({ platform: 'win32', env, xvfbRun: null, args: [] }).command, 'npx')
+
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+  assert.match(pkg.scripts['test:e2e'], /node scripts\/run-e2e\.js$/)
+})

@@ -5,7 +5,10 @@
  */
 
 import { readFile, writeFile } from 'node:fs/promises'
+import path from 'node:path'
 import { PDFDocument } from '@cantoo/pdf-lib'
+import { engineError } from '../errors.js'
+import { assertNoInputOverwritten } from '../paths.js'
 
 export const PRODUCER = 'PDFix'
 
@@ -19,20 +22,21 @@ export const PRODUCER = 'PDFix'
  */
 const SAVE_OPTIONS = { useObjectStreams: false }
 
-function describeLoadError(filePath, error) {
+/** Traduce gli errori di caricamento di pdf-lib, scritti per chi sviluppa. */
+export function describeLoadError(filePath, error) {
   const message = String(error?.message || error)
   if (/password incorrect/i.test(message)) {
     // Il messaggio non riporta mai la password: finirebbe nell'interfaccia e
     // potenzialmente in una segnalazione di errore.
-    return new Error('Password errata: il documento non è stato aperto.')
+    return engineError('pdf.wrongPassword')
   }
   if (/encrypted/i.test(message)) {
-    return new Error(`PDF protetto da password: ${filePath}`)
+    return engineError('pdf.encrypted', { path: filePath })
   }
   if (/No PDF header found|Failed to parse/i.test(message)) {
-    return new Error(`File PDF illeggibile o danneggiato: ${filePath}`)
+    return engineError('pdf.corrupted', { path: filePath })
   }
-  return new Error(`Impossibile leggere ${filePath}: ${message}`)
+  return engineError('pdf.loadFailed', { path: filePath, detail: message })
 }
 
 /**
@@ -48,8 +52,8 @@ export async function loadDocument(filePath, { password } = {}) {
   let bytes
   try {
     bytes = await readFile(filePath)
-  } catch (error) {
-    throw new Error(`File non leggibile: ${filePath}`)
+  } catch {
+    throw engineError('files.unreadable', { path: filePath })
   }
   try {
     return await PDFDocument.load(bytes, {
@@ -62,14 +66,60 @@ export async function loadDocument(filePath, { password } = {}) {
 }
 
 /** Crea un documento vuoto con i metadati di base gia' impostati. */
-export async function createDocument({ title, creator = PRODUCER, date = new Date() }) {
+export async function createDocument({ title, date = new Date() }) {
   const pdfDoc = await PDFDocument.create()
   pdfDoc.setProducer(PRODUCER)
-  pdfDoc.setCreator(creator)
+  pdfDoc.setCreator(PRODUCER)
   pdfDoc.setTitle(title)
   pdfDoc.setCreationDate(date)
   pdfDoc.setModificationDate(date)
   return pdfDoc
+}
+
+/**
+ * Nuovo documento con le pagine indicate di `source`, nell'ordine indicato.
+ *
+ * @param {import('@cantoo/pdf-lib').PDFDocument} source
+ * @param {number[]} indices indici base zero
+ * @param {{title: string}} info
+ */
+export async function documentFromPages(source, indices, { title }) {
+  const target = await createDocument({ title })
+  const pages = await target.copyPages(source, indices)
+  for (const page of pages) target.addPage(page)
+  return target
+}
+
+/**
+ * Scrive un file per ogni gruppo di pagine, nella cartella indicata.
+ *
+ * Restituisce la forma comune a tutte le operazioni che riempiono una
+ * cartella: `output` è la cartella, `outputs` i file prodotti in ordine,
+ * `parts` quanti sono.
+ *
+ * @param {import('@cantoo/pdf-lib').PDFDocument} source
+ * @param {{indices: number[], title: string, fileName: string}[]} parts
+ * @param {{outputDir: string, inputs?: string[], onProgress?: Function}} options
+ *   `inputs`: file della richiesta, che nessuna parte deve sovrascrivere
+ * @returns {Promise<{output: string, outputs: string[], parts: number, pages: number, bytes: number}>}
+ */
+export async function writeParts(source, parts, { outputDir, inputs = [], onProgress }) {
+  const outputs = parts.map((part) => path.join(outputDir, part.fileName))
+  // Prima di scrivere qualunque parte: un errore a metà lascerebbe la
+  // cartella con un risultato incompleto.
+  assertNoInputOverwritten(outputs, inputs)
+  let pages = 0
+  let bytes = 0
+
+  for (const [index, part] of parts.entries()) {
+    const target = await documentFromPages(source, part.indices, { title: part.title })
+    const output = outputs[index]
+    bytes += await saveDocument(target, output)
+    pages += part.indices.length
+    onProgress?.({ index, total: parts.length, file: output, pages: part.indices.length })
+  }
+
+  return { output: outputDir, outputs, parts: outputs.length, pages, bytes }
 }
 
 /**
@@ -103,7 +153,7 @@ export async function appendPages(target, filePaths, onProgress) {
 export function patchHeaderVersion(bytes, version) {
   const header = Buffer.from(bytes.subarray(0, 8)).toString('latin1')
   if (!/^%PDF-1\.\d$/.test(header)) {
-    throw new Error('Header PDF inatteso: impossibile impostare la versione.')
+    throw engineError('pdf.badHeader')
   }
   bytes[7] = version.charCodeAt(version.length - 1)
   return bytes

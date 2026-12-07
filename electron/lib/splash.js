@@ -13,17 +13,21 @@ import { BrowserWindow, screen } from 'electron'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { appRoot, windowIcon } from './paths.js'
-import { SPLASH_DURATION_MS, remainingDelay, splashWindowOptions } from './startup.js'
+import { SPLASH_DURATION_MS, remainingDelay, splashPageQuery, splashWindowOptions } from './startup.js'
 
-export function createSplashWindow() {
+/** @param {{dark: boolean, language: string}} appearance */
+function createSplashWindow({ dark, language }) {
   const splash = new BrowserWindow(
     splashWindowOptions({
       workArea: screen.getPrimaryDisplay().workAreaSize,
       icon: existsSync(windowIcon) ? windowIcon : null,
+      dark,
     }),
   )
 
-  splash.loadFile(path.join(appRoot, 'electron', 'splash.html'))
+  splash.loadFile(path.join(appRoot, 'electron', 'splash.html'), {
+    query: splashPageQuery({ dark, language }),
+  })
   return splash
 }
 
@@ -33,11 +37,12 @@ export function createSplashWindow() {
  *
  * @param {object} options
  * @param {() => import('electron').BrowserWindow} options.createWindow
+ * @param {{dark: boolean, language: string}} options.appearance tema e lingua dello splash
  * @param {number} [options.duration]
  * @returns {Promise<import('electron').BrowserWindow>} la finestra principale
  */
-export function startWithSplash({ createWindow, duration = SPLASH_DURATION_MS }) {
-  const splash = createSplashWindow()
+export function startWithSplash({ createWindow, appearance, duration = SPLASH_DURATION_MS }) {
+  const splash = createSplashWindow(appearance)
   const openedAt = Date.now()
 
   // `deferShow` impedisce alla finestra principale di comparire da sola: la

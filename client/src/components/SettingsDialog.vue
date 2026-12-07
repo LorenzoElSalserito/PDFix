@@ -1,170 +1,168 @@
 <template>
-  <div
-    v-if="open"
-    data-testid="settings-dialog"
-    class="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-slate-900/40 dark:bg-slate-950/70 p-2 sm:p-4 overflow-y-auto"
-    @mousedown="armBackdrop"
-    @click.self="closeFromBackdrop"
+  <BaseDialog
+    :open="open"
+    testid="settings-dialog"
+    :labelledby="titleId"
+    width="2xl"
+    @close="$emit('close')"
   >
-    <div
-      class="bg-white dark:bg-slate-900 w-full max-w-2xl max-h-[96vh] sm:max-h-[90vh] overflow-y-auto rounded-xl shadow-xl border border-transparent dark:border-slate-700"
-    >
-      <header
-        class="px-4 sm:px-6 py-3 sm:py-4 border-b border-gray-200 dark:border-slate-700 flex items-center justify-between sticky top-0 bg-white dark:bg-slate-900 z-10"
+    <header class="flex items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-6 sm:py-4">
+      <h2 :id="titleId" class="text-lg font-semibold text-ink">{{ t('settings.title') }}</h2>
+      <button
+        data-testid="settings-close"
+        type="button"
+        class="btn-icon -mr-2"
+        :title="t('settings.close')"
+        :aria-label="t('settings.close')"
+        @click="$emit('close')"
       >
-        <h2 class="text-lg font-semibold text-gray-800 dark:text-slate-100">{{ t('settings.title') }}</h2>
-        <button
-          data-testid="settings-close"
-          class="p-1.5 text-gray-400 dark:text-slate-500 hover:text-gray-700 dark:hover:text-slate-200 rounded"
-          :title="t('settings.close')"
-          @click="$emit('close')"
-        >
-          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-          </svg>
-        </button>
-      </header>
+        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </header>
 
-      <div v-if="draft" class="px-4 sm:px-6 py-4 sm:py-5 space-y-6 sm:space-y-8">
-        <section v-for="section in valueSections" :key="section.id" class="space-y-4">
-          <h3 class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-slate-400">
-            {{ t(`sections.${section.id}`, section.label) }}
-          </h3>
+    <div v-if="draft" data-dialog-body class="min-h-0 flex-1 space-y-8 overflow-y-auto px-4 py-5 sm:px-6">
+      <section
+        v-for="section in valueSections"
+        :key="section.id"
+        class="space-y-4"
+        :aria-labelledby="`${titleId}-${section.id}`"
+      >
+        <h3 :id="`${titleId}-${section.id}`" class="section-title">
+          {{ t(`sections.${section.id}`, section.label) }}
+        </h3>
 
-          <div v-for="field in fieldsOf(section.id)" :key="field.key" class="space-y-1">
-            <label class="flex items-start gap-3" :class="isDisabled(field) ? 'opacity-50' : ''">
-              <input
-                v-if="field.type === 'boolean'"
-                :data-testid="`field-${field.key}`"
-                type="checkbox"
-                class="mt-1 rounded border-gray-300 dark:border-slate-600 text-blue-600 focus:ring-blue-500"
-                :checked="draft[field.key]"
-                :disabled="isDisabled(field)"
-                @change="updateField(field, $event.target.checked)"
-              />
-              <span class="flex-1">
-                <span class="text-sm font-medium text-gray-800 dark:text-slate-100">
-                  {{ fieldLabel(field) }}
-                </span>
-                <span v-if="field.help" class="block text-xs text-gray-500 dark:text-slate-400 mt-0.5">
-                  {{ fieldHelp(field) }}
-                </span>
+        <div v-for="field in fieldsOf(section.id)" :key="field.key" :class="['space-y-1.5', isDisabled(field) ? 'opacity-50' : '']">
+          <label v-if="field.type === 'boolean'" class="flex cursor-pointer items-start gap-3">
+            <input
+              :id="fieldId(field)"
+              :data-testid="`field-${field.key}`"
+              type="checkbox"
+              class="checkbox mt-0.5"
+              :checked="draft[field.key]"
+              :disabled="isDisabled(field)"
+              :aria-describedby="field.help ? `${fieldId(field)}-help` : undefined"
+              @change="updateField(field, $event.target.checked)"
+            />
+            <span class="flex-1">
+              <span class="block text-sm font-medium text-ink">{{ fieldLabel(field) }}</span>
+              <span v-if="field.help" :id="`${fieldId(field)}-help`" class="mt-0.5 block text-xs text-ink-muted">
+                {{ fieldHelp(field) }}
               </span>
-            </label>
+            </span>
+          </label>
+
+          <template v-else>
+            <label :for="fieldId(field)" class="block text-sm font-medium text-ink">{{ fieldLabel(field) }}</label>
+            <p v-if="field.help" :id="`${fieldId(field)}-help`" class="text-xs text-ink-muted">
+              {{ fieldHelp(field) }}
+            </p>
 
             <div v-if="field.type === 'number'" class="flex flex-wrap items-center gap-2 sm:gap-3">
               <input
+                :id="fieldId(field)"
                 :data-testid="`field-${field.key}`"
                 type="number"
-                class="w-36 px-3 py-1.5 border border-gray-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100 focus:ring-blue-500 focus:border-blue-500 disabled:bg-gray-100 dark:disabled:bg-slate-800/50"
+                class="field w-36 tabular-nums"
                 :min="field.min"
                 :max="field.max"
                 :step="field.step"
                 :disabled="isDisabled(field)"
                 :value="draft[field.key]"
+                :aria-describedby="describedBy(field)"
                 @input="updateField(field, Number($event.target.value))"
               />
-              <span class="text-xs text-gray-500 dark:text-slate-400">
-                {{ field.unit }} · {{ t('settings.range') }} {{ field.min }}–{{ field.max }}
+              <span :id="`${fieldId(field)}-range`" class="text-xs text-ink-muted tabular-nums">
+                {{ t('settings.range', { unit: field.unit ?? '', min: field.min, max: field.max }) }}
               </span>
             </div>
 
             <select
-              v-if="field.type === 'choice'"
+              v-else-if="field.type === 'choice'"
+              :id="fieldId(field)"
               :data-testid="`field-${field.key}`"
-              class="w-48 px-3 py-1.5 border border-gray-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100 focus:ring-blue-500 focus:border-blue-500"
+              class="field w-full sm:w-56"
               :disabled="isDisabled(field)"
               :value="draft[field.key]"
+              :aria-describedby="describedBy(field)"
               @change="updateField(field, parseChoice(field, $event.target.value))"
             >
               <option v-for="option in field.options" :key="String(option.value)" :value="option.value">
                 {{ optionLabel(field, option) }}
               </option>
             </select>
-          </div>
-        </section>
-
-        <section class="space-y-3">
-          <h3 class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-slate-400">
-            {{ t('settings.features') }}
-          </h3>
-          <label v-for="feature in features" :key="feature.name" class="flex items-start gap-3">
-            <input
-              :data-testid="`feature-${feature.name}`"
-              type="checkbox"
-              class="mt-1 rounded border-gray-300 dark:border-slate-600 text-blue-600 focus:ring-blue-500"
-              :checked="draft.features[feature.name] !== false"
-              @change="updateFeature(feature, $event.target.checked)"
-            />
-            <span class="flex-1">
-              <span class="text-sm font-medium text-gray-800 dark:text-slate-100">
-                {{ t(`operations.${feature.name}.label`, feature.label) }}
-              </span>
-              <span class="block text-xs text-gray-500 dark:text-slate-400 mt-0.5">
-                {{ t(`operations.${feature.name}.description`, feature.description) }}
-              </span>
-            </span>
-          </label>
-        </section>
-
-        <section class="space-y-2 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-lg p-4">
-          <h3 class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-slate-400">
-            {{ t('settings.engine') }}
-          </h3>
-          <p class="text-sm text-gray-700 dark:text-slate-200">
-            {{ t('settings.engineLimit') }}
-            <span data-testid="settings-effective-memory" class="font-medium">
-              {{ formatMemory(effectiveMemoryLimitMb) }}
-            </span>
-          </p>
-          <div class="flex flex-wrap items-center gap-3">
-            <button
-              data-testid="diagnostics-run"
-              class="px-3 py-1.5 text-sm border border-slate-300 dark:border-slate-600 text-gray-700 dark:text-slate-200 rounded-lg hover:bg-white dark:hover:bg-slate-800 transition-colors"
-              @click="$emit('diagnose')"
-            >
-              {{ t('settings.measure') }}
-            </button>
-            <span v-if="diagnostics" data-testid="diagnostics-heap" class="text-sm text-gray-700 dark:text-slate-200">
-              {{ t('settings.heap') }} {{ diagnostics.heapLimitMb }} MB · {{ t('settings.memory') }}
-              {{ diagnostics.totalMemoryMb }} MB
-            </span>
-          </div>
-        </section>
-      </div>
-
-      <footer
-        class="px-4 sm:px-6 py-3 sm:py-4 border-t border-gray-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-3 sticky bottom-0 bg-white dark:bg-slate-900"
-      >
-        <button
-          data-testid="settings-reset"
-          class="text-sm text-gray-500 dark:text-slate-400 hover:text-red-600 dark:hover:text-red-400 transition-colors"
-          @click="$emit('reset')"
-        >
-          {{ t('settings.reset') }}
-        </button>
-        <div class="flex gap-3 ml-auto">
-          <button
-            class="px-4 py-2 text-sm border border-gray-300 dark:border-slate-600 text-gray-700 dark:text-slate-200 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-800 transition-colors"
-            @click="$emit('close')"
-          >
-            {{ t('settings.cancel') }}
-          </button>
-          <button
-            data-testid="settings-save"
-            class="px-5 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-            @click="$emit('save', serializedDraft())"
-          >
-            {{ t('settings.save') }}
-          </button>
+          </template>
         </div>
-      </footer>
+      </section>
+
+      <section class="space-y-3" :aria-labelledby="`${titleId}-features`">
+        <h3 :id="`${titleId}-features`" class="section-title">{{ t('settings.features') }}</h3>
+        <label v-for="feature in features" :key="feature.name" class="flex cursor-pointer items-start gap-3">
+          <input
+            :data-testid="`feature-${feature.name}`"
+            type="checkbox"
+            class="checkbox mt-0.5"
+            :checked="draft.features[feature.name] !== false"
+            @change="updateFeature(feature, $event.target.checked)"
+          />
+          <span class="flex-1">
+            <span class="block text-sm font-medium text-ink">
+              {{ t(`${featureKey(feature)}.label`, feature.label) }}
+            </span>
+            <span class="mt-0.5 block text-xs text-ink-muted">
+              {{ t(`${featureKey(feature)}.description`, feature.description) }}
+            </span>
+          </span>
+        </label>
+      </section>
+
+      <section
+        class="space-y-3 rounded-control border border-line bg-surface-sunken p-4"
+        :aria-labelledby="`${titleId}-engine`"
+      >
+        <h3 :id="`${titleId}-engine`" class="section-title">{{ t('settings.engine') }}</h3>
+        <p class="text-sm text-ink-muted">
+          {{ t('settings.engineLimit') }}
+          <span data-testid="settings-effective-memory" class="font-medium text-ink tabular-nums">
+            {{ formatMemory(effectiveMemoryLimitMb) }}
+          </span>
+        </p>
+        <div class="flex flex-wrap items-center gap-3">
+          <button data-testid="diagnostics-run" type="button" class="btn-secondary btn-sm" @click="$emit('diagnose')">
+            {{ t('settings.measure') }}
+          </button>
+          <span
+            v-if="diagnostics"
+            data-testid="diagnostics-heap"
+            role="status"
+            class="text-sm text-ink tabular-nums"
+          >
+            {{ t('settings.diagnostics', { heap: diagnostics.heapLimitMb, memory: diagnostics.totalMemoryMb }) }}
+          </span>
+        </div>
+      </section>
     </div>
-  </div>
+
+    <footer class="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3 sm:px-6 sm:py-4">
+      <button data-testid="settings-reset" type="button" class="btn-text-danger" @click="$emit('reset')">
+        {{ t('settings.reset') }}
+      </button>
+      <div class="ml-auto flex gap-3">
+        <button type="button" class="btn-secondary" @click="$emit('close')">
+          {{ t('settings.cancel') }}
+        </button>
+        <button data-testid="settings-save" type="button" class="btn-primary px-5" @click="$emit('save', serializedDraft())">
+          {{ t('settings.save') }}
+        </button>
+      </div>
+    </footer>
+  </BaseDialog>
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
+import BaseDialog from './BaseDialog.vue'
 import { formatMemory } from '../lib/format.js'
 import { useI18n } from '../composables/useI18n.js'
 
@@ -178,14 +176,24 @@ const props = defineProps({
   diagnostics: { type: Object, default: null },
 })
 
-const emit = defineEmits(['close', 'save', 'reset', 'diagnose'])
+defineEmits(['close', 'save', 'reset', 'diagnose'])
 
 const { t } = useI18n()
+
+const titleId = useId()
+const fieldId = (field) => `${titleId}-${field.key}`
+/** Aiuto e intervallo ammesso descrivono il campo agli strumenti assistivi. */
+const describedBy = (field) =>
+  [field.help && `${fieldId(field)}-help`, field.type === 'number' && `${fieldId(field)}-range`]
+    .filter(Boolean)
+    .join(' ') || undefined
 
 // Le etichette dei campi arrivano dal processo principale: la traduzione le
 // sostituisce per chiave, con il testo originale come riserva.
 const fieldLabel = (field) => t(`settingsFields.${field.key}.label`, field.label)
 const fieldHelp = (field) => t(`settingsFields.${field.key}.help`, field.help)
+// Le funzionalità dell'app (il visualizzatore) non sono operazioni del catalogo.
+const featureKey = (feature) => (feature.kind === 'app' ? `features.${feature.name}` : `operations.${feature.name}`)
 const optionLabel = (field, option) =>
   field.key === 'theme' ? t(`themes.${option.value}`, option.label) : option.label
 
@@ -236,20 +244,5 @@ function clone(value) {
 
 function serializedDraft() {
   return clone(draft.value)
-}
-
-/**
- * Lo sfondo chiude la finestra solo se il gesto è cominciato sullo sfondo:
- * un trascinamento — o una selezione di testo — che finisce fuori dal pannello
- * non è la richiesta di chiudere.
- */
-const startedOnBackdrop = ref(false)
-
-function armBackdrop(event) {
-  startedOnBackdrop.value = event.target === event.currentTarget
-}
-
-function closeFromBackdrop() {
-  if (startedOnBackdrop.value) emit('close')
 }
 </script>

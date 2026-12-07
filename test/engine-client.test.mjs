@@ -8,13 +8,13 @@
 
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { createEngineClient } from '../electron/lib/engine-client.js'
-import { describeFiles, isPdfFile } from '../electron/lib/pdf-files.js'
+import { describeFiles, isSupportedFile } from '../electron/lib/pdf-files.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const engineEntry = path.join(here, '..', 'core', 'child.js')
@@ -88,10 +88,56 @@ test('il timeout interrompe una elaborazione troppo lunga', async () => {
   })
   try {
     const result = await engine.run({ operation: 'diagnostics', files: [] })
-    assert.equal(result.ok, false)
-    assert.match(result.error, /timeout/)
+    assert.deepEqual(result, {
+      ok: false,
+      code: 'engine.timeout',
+      params: { seconds: 0 },
+      error: 'Elaborazione interrotta: superato il timeout di 0 s.',
+    })
   } finally {
     engine.dispose()
+  }
+})
+
+/** Motore finto: uno script che fa solo ciò che serve al caso. */
+function fakeEngine(source) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'pdfix-finto-'))
+  const entry = path.join(dir, 'motore.cjs')
+  writeFileSync(entry, source)
+  return { entry, cleanup: () => rmSync(dir, { recursive: true, force: true }) }
+}
+
+test('la memoria esaurita torna con codice e limite', async () => {
+  const fake = fakeEngine(
+    "process.stderr.write('FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory\\n')\n" +
+      'process.exit(134)\n',
+  )
+  const engine = createEngineClient({ engineEntry: fake.entry, memoryLimitMb: () => 300, timeoutMs: () => 10_000 })
+  try {
+    const result = await engine.run({ operation: 'diagnostics', files: [] })
+    assert.equal(result.code, 'engine.outOfMemory')
+    assert.deepEqual(result.params, { limit: 300 })
+    assert.match(result.error, /limite di 300 MB/)
+  } finally {
+    engine.dispose()
+    fake.cleanup()
+  }
+})
+
+test('un motore che cade in silenzio riporta il codice d uscita', async () => {
+  const fake = fakeEngine('process.exit(3)\n')
+  const engine = createEngineClient({ engineEntry: fake.entry, memoryLimitMb: () => 256, timeoutMs: () => 10_000 })
+  try {
+    const result = await engine.run({ operation: 'diagnostics', files: [] })
+    assert.deepEqual(result, {
+      ok: false,
+      code: 'engine.crashed',
+      params: { exit: 3 },
+      error: 'Motore terminato in modo anomalo (codice 3).',
+    })
+  } finally {
+    engine.dispose()
+    fake.cleanup()
   }
 })
 
@@ -104,7 +150,10 @@ test('un motore inesistente non fa cadere l applicazione', async () => {
   try {
     const result = await engine.run({ operation: 'diagnostics', files: [] })
     assert.equal(result.ok, false)
-    assert.ok(result.error.length > 0)
+    // L'eccezione di Node non ha traduzione: resta il suo testo, non la riga
+    // con la versione di Node che chiude lo stderr.
+    assert.equal(result.code, 'internal')
+    assert.match(result.error, /Cannot find module/)
   } finally {
     engine.dispose()
   }
@@ -115,20 +164,23 @@ test('solo i file con la firma giusta vengono accettati', () => {
   try {
     const fake = path.join(dir, 'falso.pdf')
     writeFileSync(fake, 'PK non sono un pdf')
-    assert.equal(isPdfFile(sample1), true)
-    assert.equal(isPdfFile(fake), false)
-    assert.equal(isPdfFile(path.join(dir, 'assente.pdf')), false)
-    assert.equal(isPdfFile(path.join(dir, 'documento.txt')), false)
+    assert.equal(isSupportedFile(sample1), true)
+    assert.equal(isSupportedFile(fake), false)
+    assert.equal(isSupportedFile(path.join(dir, 'assente.pdf')), false)
+    assert.equal(isSupportedFile(path.join(dir, 'documento.txt')), false)
 
     const described = describeFiles([sample1, sample2])
     assert.deepEqual(described.map((file) => file.name), ['sample1.pdf', 'sample2.pdf'])
     assert.ok(described[0].size > 0)
     assert.throws(() => describeFiles([fake]), /non valido o non supportato/)
+    assert.throws(() => describeFiles([fake]), { code: 'files.unsupported', params: { path: fake } })
 
     const immagine = path.join(here, 'fixtures', 'sample.jpg')
-    assert.equal(isPdfFile(immagine), false, 'una immagine non e un PDF')
+    const travestita = path.join(dir, 'travestita.pdf')
+    writeFileSync(travestita, readFileSync(immagine))
+    assert.equal(isSupportedFile(travestita), false, 'una immagine con estensione .pdf non e un PDF')
     assert.deepEqual(describeFiles([immagine, sample1]).map((file) => file.kind), ['immagine', 'pdf'])
-    assert.throws(() => describeFiles('non un array'), /Elenco file non valido/)
+    assert.throws(() => describeFiles('non un array'), { code: 'files.invalidList' })
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

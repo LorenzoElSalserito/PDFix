@@ -7,6 +7,7 @@
  */
 
 import { operationDescriptor } from '../catalog.js'
+import { engineError } from '../errors.js'
 import { loadDocument, saveDocument } from '../pdf/document.js'
 import { FIELD_PREFIX, applyValue, describeField, fieldParam, readForm, refreshAppearances } from '../pdf/forms.js'
 
@@ -18,9 +19,7 @@ export default {
     const document = await loadDocument(files[0])
     const { fields } = readForm(document)
     const fillable = fields.map(describeField).filter((field) => field.type !== 'altro')
-    if (fillable.length === 0) {
-      throw new Error('Il documento ha solo campi non compilabili (pulsanti o firme).')
-    }
+    if (fillable.length === 0) throw engineError('form.onlyUnfillable')
     return fillable.map(fieldParam)
   },
 
@@ -46,7 +45,7 @@ export default {
       output,
       pages: document.getPageCount(),
       filled,
-      flattened: Boolean(params.appiattisci),
+      flattened: params.appiattisci,
       bytes,
       pdfa: false,
       sources: 1,

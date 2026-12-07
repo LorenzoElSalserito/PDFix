@@ -6,10 +6,62 @@ Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e la
 numerazione segue [Semantic Versioning](https://semver.org/lang/it/).
 
 La sezione delle modifiche non ancora rilasciate è l'unico punto in cui si
-scrive a mano: `npm run dist` la consolida in una sezione datata, aggiorna
-`release-history.json` e la ricrea vuota.
+scrive a mano: `npm run version:bump` (anche dentro gli script `dist:bump*`) la
+consolida in una sezione datata, aggiorna `release-history.json` e la ricrea
+vuota.
 
 ## [Unreleased]
+
+## [1.3.5] - 2026-12-07
+
+### Added
+- Il visualizzatore apre i documenti protetti da password: la chiede al posto della pagina, con un pulsante per mostrarla mentre la si scrive. Se è sbagliata lo dice e si può riprovare; «Annulla» o Esc chiudono. La password serve solo ad aprire la vista: non viene salvata, registrata né inviata altrove, e il file resta protetto.
+- Pannello laterale nel visualizzatore, con le miniature di tutte le pagine (anche in documenti di migliaia di pagine, che restano fluidi) e l'indice del documento quando c'è. Si sceglie una pagina con un clic o con le frecce e Invio. Sulle finestre larghe il pannello sta accanto al documento e resta come lo si è lasciato finché PDFix è aperto; sulle finestre piccole scorre sopra la pagina e si chiude dopo la scelta.
+- Ricerca nel visualizzatore: Ctrl/Cmd+F apre la barra, che mostra «3 di 12»; Invio, Maiusc+Invio, F3 e Ctrl/Cmd+G passano al risultato successivo o precedente. Si può distinguere fra maiuscole e minuscole, cercare la parola intera ed evidenziare tutti i risultati. Su un documento senza testo (per esempio una scansione) un messaggio spiega che per cercarvi servirebbe il riconoscimento del testo (OCR), che PDFix oggi non offre.
+- Dopo un'operazione riuscita il messaggio di esito offre «Apri», che mostra subito il risultato nel visualizzatore, e «Mostra nella cartella», che apre il gestore dei file con il file già selezionato. Quando l'operazione riempie una cartella (dividi, dividi per segnalibri, numerazione Bates) compare l'elenco dei primi file prodotti, ognuno apribile con un clic, seguito da «e altri N». Per un risultato che non è un PDF, come l'elenco dei campi di un modulo in JSON, resta «Mostra nella cartella».
+- «Confronta» mette fianco a fianco il documento di partenza («Prima») e il risultato («Dopo») per le operazioni che da un PDF ne producono uno (ruota, filigrana, ritaglia, numera, ottimizza…). Con «Sincronizza» acceso scorrere o ingrandire un lato porta l'altro alla stessa pagina e allo stesso zoom; spento, ognuno va per conto suo. Nelle finestre strette i due documenti si alternano con due schede. Il confronto non compare quando l'operazione unisce più file o ne produce più d'uno.
+- Il visualizzatore mostra la numerazione stampata sul documento quando ce l'ha: per esempio «iii (3 di 120)» nelle pagine iniziali di un libro. Nel campo della pagina si può scrivere l'etichetta («iii», «A-1») o il numero.
+- I documenti molto grandi si aprono in fretta: in un PDF di 2000 pagine la prima pagina compare in meno di 3 secondi, e chiudere il visualizzatore libera subito la memoria occupata da pagine e miniature.
+- Una volta al mese, alla prima accensione di un mese nuovo e dopo la schermata d'avvio, PDFix invita a sostenerne lo sviluppo con una donazione. Il messaggio, firmato da Lorenzo, ricorda quante elaborazioni PDFix ha portato a termine nel mese appena concluso (il conteggio resta solo sul computer e non viene inviato a nessuno), propone 5 €, 10 € (suggerito), 25 € e 50 €, ciascuno con il suo effetto, più «Altro importo», e apre PayPal nel browser con l'importo già impostato. «Non ora», la ✕ ed Esc lo chiudono subito. Non compare al primo avvio dopo l'installazione, né sopra un altro dialogo, il visualizzatore o un'elaborazione in corso; non si può disattivare, ma PDFix funziona allo stesso modo, che si doni o no, e non sa se l'utente ha donato.
+
+### Changed
+- Il visualizzatore carica meno codice: il foglio di stile di pdf.js è ridotto alle sole regole che PDFix usa (da circa 170 KB a circa 25 KB), senza cambiare l'aspetto delle pagine.
+- Le barre di scorrimento di tutta l'app (elenco, finestre, visualizzatore) prendono i colori del tema, chiaro o scuro, con angoli arrotondati e uno stato evidenziato al passaggio del mouse.
+
+### Fixed
+- Nell'indice del visualizzatore il focus resta sulla voce scelta: dopo un salto non finisce più all'improvviso dentro la pagina (a volte subito, a volte al primo zoom successivo), quindi le frecce continuano a muoversi fra le voci.
+- La verifica automatica della firma digitale PAdES (funzione nascosta) non fallisce più a caso: leggeva male le firme che terminano con un byte zero, circa una volta su 256. La firma prodotta era già corretta.
+
+## [1.3.4] - 2026-12-06
+
+### Added
+- Visualizzatore di documenti: ogni PDF dell'elenco si apre a tutta finestra con il pulsante a forma di occhio, con un doppio clic sulla riga o con Invio. Si scorre fra le pagine, si salta a una pagina, si ingrandisce e si riduce (anche con Ctrl+rotellina e con Ctrl/Cmd+più, meno e 0, che a visualizzatore aperto agiscono sul documento e non sull'interfaccia), si adatta alla larghezza o alla pagina, si ruota la vista senza toccare il file, si seleziona e si copia il testo, si seguono i link interni. Esc chiude e riporta alla riga di partenza. Tutto viene disegnato sul computer, senza rete, in tema chiaro e scuro, in italiano e in inglese.
+- Un link a un sito o a un indirizzo e-mail dentro un documento si apre nel browser o nel programma di posta solo dopo una conferma che mostra l'indirizzo completo.
+- Se un documento è danneggiato il visualizzatore lo dice con un messaggio chiaro e propone «Riprova» e «Chiudi»; i documenti protetti da password non si aprono ancora nel visualizzatore, e il messaggio suggerisce di togliere prima la protezione.
+- Il visualizzatore si può spegnere nelle preferenze, fra le funzionalità.
+- Windows ha anche un installer (`pdfix_vX.Y.Z_x64_setup.exe`): si installa per il solo utente, senza diritti di amministratore, con collegamenti nel menu Start e sul desktop e disinstallazione da *Impostazioni → App*. Il portabile resta, con il nuovo nome `pdfix_vX.Y.Z_x64_portable.exe`.
+- Linux ha un pacchetto `.rpm` per Fedora, RHEL e openSUSE, accanto ad AppImage, `.deb` e snap.
+- L'interfaccia si usa tutta da tastiera: l'area di caricamento si raggiunge con Tab e si apre con Invio o Spazio; nell'elenco le frecce sulla maniglia spostano un documento, Alt+frecce lo spostano da qualunque punto della riga; nella firma su foglio le frecce spostano la firma (Maiusc per passi più lunghi), + e − o Alt+frecce la ridimensionano.
+- I lettori di schermo annunciano avanzamento, esito ed errori, la nuova posizione di un documento spostato e quella della firma; i dialoghi sono dichiarati come tali, tengono il focus al loro interno e lo restituiscono al controllo che li aveva aperti.
+- Su Windows e Linux funzionano le scorciatoie del menu applicativo, che prima esisteva solo su macOS: Ctrl+Backspace svuota l'elenco, Ctrl+più, Ctrl+meno e Ctrl+0 regolano lo zoom dell'interfaccia. La barra dei menu resta nascosta.
+
+### Changed
+- I messaggi d'errore su documenti, pagine, valori inseriti, moduli e firma arrivano nella lingua dell'interfaccia: prima erano sempre in italiano. Lo stesso vale per il motivo per cui un comando è disattivato.
+- Colori ricalibrati in entrambi i temi: testi secondari, bordi dei campi, pulsanti «Segnala un Bug» e «Donazioni» raggiungono il contrasto minimo WCAG AA. Ogni controllo ha un anello di focus visibile.
+- Con il tema scuro l'avvio non mostra più un lampo chiaro: finestra e schermata iniziale seguono tema e lingua scelti nelle preferenze, invece del tema del sistema.
+- Con «Riduci movimento» attivo nel sistema, animazioni e transizioni si fermano, compreso lo scorrimento delle righe durante il riordino.
+- Le operazioni che riempiono una cartella (dividi, dividi per segnalibri, numerazione Bates) riportano tutte allo stesso modo la cartella e i file prodotti.
+- Costruire i pacchetti non cambia più la versione: `npm run package:linux` costruisce e certifica AppImage, `.deb`, `.rpm` e snap sugli artefatti finali, `package:win` e `package:mac` costruiscono per Windows e macOS, che si certificano nella CI. Il bump avviene solo con `npm run version:bump` o con gli script `dist:bump*`, che sostituiscono i vecchi `dist*`.
+- `npm run test:e2e` su Linux gira sempre sotto un display virtuale (`xvfb-run -a`), anche se lanciato da un IDE.
+
+### Fixed
+- L'anteprima della firma su foglio mostra le pagine come sono: le scansioni compresse in JBIG2 o CCITT e le immagini JPEG 2000, che prima restavano bianche, ora si vedono; i testi cinesi, giapponesi e coreani con caratteri non incorporati nel documento non spariscono più, e i caratteri standard (Helvetica, Times…) hanno lo stesso aspetto su ogni computer. Tutto resta sul computer, senza scaricare nulla.
+- Un'operazione non sovrascrive più uno dei file da cui parte: se la destinazione scelta coincide con un documento in ingresso, o un file prodotto in una cartella ne prenderebbe il nome, si ferma e lo dice; anche gli ultimi messaggi rimasti in italiano (tempo scaduto, memoria esaurita, file non supportato, anteprima troppo grande, funzione disattivata) seguono la lingua dell'interfaccia, e in tema scuro il fondo della finestra coincide con quello della pagina.
+
+### Security
+- L'interfaccia ha una Content-Security-Policy restrittiva, applicata dal processo principale, e non può navigare fuori dall'applicazione né aprire finestre.
+- Il processo principale consegna byte e accetta elaborazioni solo per file che l'utente ha scelto, trascinato o prodotto con PDFix, compresi i file indicati nei parametri (immagini, certificati, allegati). Un'interfaccia compromessa non può più leggere altri file del disco.
+- Le funzioni nascoste, come la firma digitale ritirata, non sono più eseguibili chiedendole direttamente al processo principale.
 
 ## [1.3.3] - 2026-09-10
 

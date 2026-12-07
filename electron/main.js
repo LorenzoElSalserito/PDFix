@@ -1,20 +1,23 @@
 /**
  * Processo principale di PDFix.
  *
- * Compiti: creare la finestra, installare il menu, esporre i canali IPC e
- * tenere in piedi il client del motore PDF. Ogni responsabilità vive in un
- * modulo di `electron/lib`; questo file si limita a comporli.
+ * Compiti: creare la finestra, installare il menu e la Content-Security-Policy,
+ * esporre i canali IPC e tenere in piedi il client del motore PDF. Ogni
+ * responsabilità vive in un modulo di `electron/lib`; questo file si limita a
+ * comporli.
  */
 
-import { app, BrowserWindow, dialog, ipcMain } from 'electron'
+import { app, BrowserWindow, nativeTheme, session } from 'electron'
 import path from 'node:path'
 import { engineEntry } from './lib/paths.js'
 import { createSettingsStore } from './lib/settings.js'
-import { zoomFactorOf } from './lib/settings-schema.js'
+import { rendererValues, zoomFactorOf } from './lib/settings-schema.js'
 import { createEngineClient } from './lib/engine-client.js'
+import { createDocumentRegistry } from './lib/document-registry.js'
+import { installContentSecurityPolicy } from './lib/web-security.js'
+import { isDarkTheme, windowBackground } from './lib/appearance.js'
 import { createMainWindow } from './lib/window.js'
 import { startWithSplash } from './lib/splash.js'
-import { translator } from './lib/strings.js'
 import { installApplicationMenu } from './lib/menu.js'
 import { isAutomated, overriddenUserDataDir, splashDurationOverride } from './lib/automation.js'
 import { registerIpc } from './ipc/index.js'
@@ -54,22 +57,12 @@ const engine = createEngineClient({
   timeoutMs: () => settings.all().processTimeoutSec * 1000,
 })
 
-function showAboutDialog() {
-  const translate = translator(settings.all().language)
-  dialog.showMessageBox(getWindow(), {
-    type: 'info',
-    title: translate('about.title'),
-    message: `PDFix ${app.getVersion()}`,
-    detail: [
-      translate('about.summary'),
-      translate('about.privacy'),
-      '',
-      `Electron ${process.versions.electron} · Chromium ${process.versions.chrome} · Node ${process.versions.node}`,
-      translate('about.author'),
-    ].join('\n'),
-    buttons: [translate('about.close')],
-  })
-}
+const documents = createDocumentRegistry()
+
+const devServerUrl = process.env.PDFIX_DEV_SERVER_URL
+
+/** Il tema in vigore è scuro? «sistema» lo chiede al sistema operativo. */
+const prefersDark = () => isDarkTheme(settings.all().theme, nativeTheme.shouldUseDarkColors)
 
 app.on('second-instance', () => {
   const window = getWindow()
@@ -78,29 +71,48 @@ app.on('second-instance', () => {
   window.focus()
 })
 
-// Il dialog "Informazioni" è nativo: il renderer si limita a richiederlo.
-ipcMain.on('app:about', showAboutDialog)
+// La finestra principale è visibile, splash concluso: l'invito mensile aspetta questo.
+let markWindowShown
+const windowShown = new Promise((resolve) => {
+  markWindowShown = resolve
+})
 
 app.whenReady().then(() => {
+  installContentSecurityPolicy(session.defaultSession, { devServerUrl })
+
+  // Con il visualizzatore aperto le scorciatoie di zoom del menu vanno al
+  // documento, non all'interfaccia: il menu si ricostruisce a ogni cambio.
+  let viewerOpen = false
+  const installMenu = () => installApplicationMenu({ getWindow, homepage: HOMEPAGE, settings, viewerOpen })
+  installMenu()
+
   registerIpc({
     getWindow,
     settings,
     engine,
+    documents,
+    whenWindowShown: () => windowShown,
+    onViewerPresence: (open) => {
+      viewerOpen = open
+      installMenu()
+    },
     onChange: () => {
+      const values = settings.all()
+      // Le voci del menu sono testi del main: seguono la lingua scelta.
+      installMenu()
       const window = getWindow()
       if (!window) return
-      // Lo zoom appartiene alla finestra, non alla pagina: va applicato qui.
-      window.webContents.setZoomFactor(zoomFactorOf(settings.all()))
-      window.webContents.send('settings:changed', settings.all())
+      // Zoom e colore di fondo appartengono alla finestra, non alla pagina.
+      window.webContents.setZoomFactor(zoomFactorOf(values))
+      window.setBackgroundColor(windowBackground(prefersDark()))
+      window.webContents.send('settings:changed', rendererValues(values))
     },
   })
 
-  installApplicationMenu({ getWindow, homepage: HOMEPAGE, settings })
-
-
   const windowOptions = (extra = {}) => ({
-    devServerUrl: process.env.PDFIX_DEV_SERVER_URL,
-    zoomFactor: zoomFactorOf(settings.all()),
+    devServerUrl,
+    zoomFactor: () => zoomFactorOf(settings.all()),
+    backgroundColor: windowBackground(prefersDark()),
     ...extra,
   })
 
@@ -108,8 +120,9 @@ app.whenReady().then(() => {
   // finisce di inizializzarsi e l'utente vede che qualcosa sta partendo.
   startWithSplash({
     createWindow: (extra) => (mainWindow = createMainWindow(windowOptions(extra))),
+    appearance: { dark: prefersDark(), language: settings.all().language },
     ...(splashDurationOverride() === null ? {} : { duration: splashDurationOverride() }),
-  })
+  }).then(markWindowShown)
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) mainWindow = createMainWindow(windowOptions())

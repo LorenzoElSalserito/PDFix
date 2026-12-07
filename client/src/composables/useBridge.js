@@ -6,18 +6,25 @@
  * componenti restano montabili senza condizionali sparsi nel codice.
  */
 
+import { translate } from './useI18n.js'
+
+const unavailable = async () => ({ ok: false, error: translate('app.engineUnavailable') })
+
 const inertBridge = {
   chooseFiles: async () => [],
   describeDroppedFiles: async () => [],
   chooseFile: async () => null,
   readFileBytes: async () => null,
-  run: async () => ({ ok: false, error: 'Motore non disponibile fuori dall’applicazione.' }),
-  diagnostics: async () => ({ ok: false, error: 'Motore non disponibile.' }),
-  inspect: async () => ({ ok: false, error: 'Motore non disponibile.' }),
+  revealFile: unavailable,
+  run: unavailable,
+  diagnostics: unavailable,
+  inspect: unavailable,
   operations: async () => [],
   info: async () => ({ name: 'PDFix', version: '0.0.0', author: 'Lorenzo De Marco', license: 'AGPL-3.0-or-later' }),
   reportBug: async () => ({ ok: false }),
   donate: async () => ({ ok: false }),
+  // Fuori da Electron l'invito non compare mai.
+  appeal: async () => ({ show: false, processed: { month: 0, total: 0 }, upcoming: null, features: 0 }),
   onProgress: () => () => {},
   settings: {
     get: async () => null,
@@ -26,7 +33,13 @@ const inertBridge = {
     onChange: () => () => {},
   },
   onMenuAction: () => () => {},
-  showAbout: () => {},
+  viewer: {
+    open: unavailable,
+    read: unavailable,
+    close: async () => false,
+    openExternal: unavailable,
+    setPresence: async () => false,
+  },
 }
 
 export function useBridge() {

@@ -19,9 +19,9 @@ export default {
   async run({ files, output, params, onProgress }) {
     const document = await loadDocument(files[0])
 
-    if (params.title !== undefined) document.setTitle(String(params.title))
-    if (params.author !== undefined) document.setAuthor(String(params.author))
-    if (params.subject !== undefined) document.setSubject(String(params.subject))
+    document.setTitle(params.title)
+    document.setAuthor(params.author)
+    document.setSubject(params.subject)
     document.setKeywords(parseKeywords(params.keywords))
     document.setModificationDate(new Date())
     onProgress?.({ index: 0, total: 1, file: files[0], pages: document.getPageCount() })

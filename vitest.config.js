@@ -13,6 +13,9 @@ export default defineConfig({
       '@vue/test-utils': fileURLToPath(
         new URL('./node_modules/@vue/test-utils/dist/vue-test-utils.esm-bundler.mjs', import.meta.url),
       ),
+      // Stesso componente della build (`vite.renderer.config.js`): il sorgente
+      // ESM, non la build UMD con core-js e la Vue CommonJS.
+      vuedraggable: fileURLToPath(new URL('./node_modules/vuedraggable/src/vuedraggable.js', import.meta.url)),
     },
   },
   test: {

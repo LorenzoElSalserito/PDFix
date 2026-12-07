@@ -43,6 +43,7 @@ import {
   paths,
   readReleaseHistory,
 } from './lib/release-meta.js'
+import { hasCommand, sh, systemEnv } from './lib/system.js'
 
 /** Ordine canonico dei campi di un control binario Debian. */
 const FIELD_ORDER = [
@@ -55,19 +56,6 @@ const FIELD_ORDER = [
 const FOREIGN_FIELDS = ['License', 'Vendor']
 
 const MAX_LINE = 80
-
-function sh(command, args, options = {}) {
-  const result = spawnSync(command, args, { encoding: 'utf8', ...options })
-  if (result.error) throw result.error
-  if (result.status !== 0) {
-    throw new Error(`${command} ${args.join(' ')} → exit ${result.status}\n${result.stderr || result.stdout}`)
-  }
-  return result.stdout
-}
-
-function has(command) {
-  return spawnSync('command', ['-v', command], { shell: true, encoding: 'utf8' }).status === 0
-}
 
 // ---------------------------------------------------------------- control ---
 
@@ -367,7 +355,7 @@ function finalize(debPath) {
     const changelogText = renderChangelog(history)
     const changelogPath = path.join(workDir, 'changelog-check')
     writeFileSync(changelogPath, changelogText, 'utf8')
-    if (has('dpkg-parsechangelog')) {
+    if (hasCommand('dpkg-parsechangelog')) {
       const parsed = sh('dpkg-parsechangelog', ['-l', changelogPath])
       const parsedVersion = /^Version:\s*(.+)$/m.exec(parsed)?.[1]?.trim()
       if (parsedVersion !== version) {
@@ -404,10 +392,10 @@ function finalize(debPath) {
     sh('dpkg-deb', ['--build', workDir, rebuilt])
     renameSync(rebuilt, debPath)
 
-    if (has('lintian')) {
+    if (hasCommand('lintian')) {
       // Informativo: i tag attesi per un bundle Electron non devono bloccare
       // una release.
-      const result = spawnSync('lintian', ['--no-tag-display-limit', debPath], { encoding: 'utf8' })
+      const result = spawnSync('lintian', ['--no-tag-display-limit', debPath], { encoding: 'utf8', env: systemEnv() })
       const output = (result.stdout || '').trim()
       if (output) console.log(output)
     }

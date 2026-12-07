@@ -9,13 +9,13 @@
 
 import { StandardFonts, degrees, rgb } from '@cantoo/pdf-lib'
 import { operationDescriptor } from '../catalog.js'
+import { engineError } from '../errors.js'
 import { loadDocument, saveDocument } from '../pdf/document.js'
+import { isStandardFontText } from '../pdf/text.js'
 
-/** Il font standard copre solo Latin-1: il resto diventa illeggibile. */
+/** Testo della filigrana, verificato contro il font standard. */
 export function assertPrintable(text) {
-  if (!/^[\x20-\xFF]+$/.test(text)) {
-    throw new Error('La filigrana accetta solo caratteri latini.')
-  }
+  if (text === '' || !isStandardFontText(text)) throw engineError('watermark.notLatin')
   return text
 }
 
@@ -38,10 +38,9 @@ export default {
   ...operationDescriptor('watermark'),
 
   async run({ files, output, params, onProgress }) {
-    const text = assertPrintable(String(params.text ?? '').trim())
-    const size = Number(params.size)
-    const angle = Number(params.angle)
-    const opacity = Math.min(1, Math.max(0.05, Number(params.opacity) / 100))
+    const text = assertPrintable(params.text.trim())
+    const { size, angle } = params
+    const opacity = params.opacity / 100
 
     const document = await loadDocument(files[0])
     const font = await document.embedFont(StandardFonts.HelveticaBold)

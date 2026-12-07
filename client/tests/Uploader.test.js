@@ -26,13 +26,27 @@ describe('Uploader', () => {
     const wrapper = mount(Uploader)
     const area = wrapper.get('[data-testid="uploader"]')
     await area.trigger('dragover')
-    expect(area.classes()).toContain('border-blue-500')
+    expect(area.attributes('data-dragging')).toBe('true')
+    expect(area.classes()).toContain('border-accent-line')
     await area.trigger('dragleave')
-    expect(area.classes()).not.toContain('border-blue-500')
+    expect(area.attributes('data-dragging')).toBeUndefined()
   })
 
   it('non reagisce quando e disabilitato', async () => {
     const wrapper = mount(Uploader, { props: { disabled: true } })
-    expect(wrapper.get('[data-testid="uploader"]').classes()).toContain('pointer-events-none')
+    const area = wrapper.get('[data-testid="uploader"]')
+    expect(area.classes()).toContain('pointer-events-none')
+    expect(area.element.disabled).toBe(true)
+  })
+
+  it('e un pulsante: Tab lo raggiunge, Invio e Spazio lo attivano', () => {
+    const area = mount(Uploader).get('[data-testid="uploader"]')
+    // Un <button> riceve il focus e trasforma Invio e Spazio in un clic da
+    // sé: nessun gestore di tasti da mantenere.
+    expect(area.element.tagName).toBe('BUTTON')
+    expect(area.attributes('type')).toBe('button')
+    expect(area.element.disabled).toBe(false)
+    const hint = area.attributes('aria-describedby')
+    expect(area.find(`[id="${hint}"]`).text()).toContain('PDF, JPG e PNG')
   })
 })

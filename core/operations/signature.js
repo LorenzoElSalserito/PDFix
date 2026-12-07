@@ -12,17 +12,12 @@
  * formato di foglio.
  */
 
-import { readFile } from 'node:fs/promises'
 import { degrees } from '@cantoo/pdf-lib'
 import { operationDescriptor } from '../catalog.js'
+import { engineError } from '../errors.js'
 import { loadDocument, saveDocument } from '../pdf/document.js'
-import { detectImageFormat } from './images.js'
-
-/** Rotazione della pagina normalizzata ai quattro quarti di giro. */
-export function pageRotation(angle) {
-  const turns = Math.round(Number(angle ?? 0) / 90) % 4
-  return ((turns + 4) % 4) * 90
-}
+import { embedImage, readImageFile } from '../pdf/images.js'
+import { quarterTurn } from '../pdf/layout.js'
 
 /**
  * Traduce un piazzamento visivo nei parametri di `drawImage`.
@@ -39,7 +34,7 @@ export function pageRotation(angle) {
  * @returns {{x: number, y: number, width: number, height: number, rotate: number}}
  */
 export function drawRect(page, placement, ratio) {
-  const rotation = pageRotation(page.rotation)
+  const rotation = quarterTurn(page.rotation)
   const quarter = rotation === 90 || rotation === 270
   // Dimensioni della pagina come la vede chi guarda.
   const visibleWidth = quarter ? page.height : page.width
@@ -65,18 +60,15 @@ export default {
   ...operationDescriptor('signature'),
 
   async run({ files, output, params, onProgress }) {
-    const bytes = await readFile(params.image)
-    const format = detectImageFormat(bytes)
-    if (!format) throw new Error('Il file scelto non è un PNG né un JPG.')
-
+    const picture = await readImageFile(params.image)
     const document = await loadDocument(files[0])
     const pageCount = document.getPageCount()
     const { page: pageNumber, ...placement } = params.placement
     if (pageNumber > pageCount) {
-      throw new Error(`Pagina ${pageNumber} inesistente: il documento ne ha ${pageCount}.`)
+      throw engineError('pages.outOfRange', { page: pageNumber, count: pageCount })
     }
 
-    const image = format === 'png' ? await document.embedPng(bytes) : await document.embedJpg(bytes)
+    const image = await embedImage(document, picture)
     const page = document.getPage(pageNumber - 1)
     const size = page.getSize()
     const rect = drawRect(
@@ -91,7 +83,7 @@ export default {
       width: rect.width,
       height: rect.height,
       rotate: degrees(rect.rotate),
-      opacity: Math.min(1, Math.max(0.1, Number(params.opacity) / 100)),
+      opacity: params.opacity / 100,
     })
     onProgress?.({ index: 0, total: 1, file: files[0], pages: pageCount })
 

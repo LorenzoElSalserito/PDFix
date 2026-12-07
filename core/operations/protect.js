@@ -36,11 +36,8 @@ export default {
   ...operationDescriptor('protect'),
 
   async run({ files, output, params, onProgress }) {
-    const userPassword = String(params.userPassword ?? '')
-    if (userPassword.trim() === '') {
-      throw new Error('La password di apertura non può essere vuota.')
-    }
-    const ownerPassword = String(params.ownerPassword ?? '').trim() || userPassword
+    const { userPassword } = params
+    const ownerPassword = params.ownerPassword.trim() || userPassword
 
     const document = await loadDocument(files[0])
     onProgress?.({ index: 0, total: 1, file: files[0], pages: document.getPageCount() })

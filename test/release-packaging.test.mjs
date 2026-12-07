@@ -1,7 +1,7 @@
 /**
  * Suite della pipeline di release.
  *
- * Tre livelli, come prescrive BUILD_DEF:
+ * Tre livelli:
  *  - unitari: aritmetica delle versioni, changelog, control, permessi, gzip;
  *  - integrazione: `dpkg-parsechangelog`, guardia di coerenza, `--dry-run`;
  *  - end-to-end: un `.deb` sintetico con le stesse patologie dell'output FPM
@@ -35,6 +35,8 @@ import {
   MAINTAINER,
   PKG_NAME,
   SECTION,
+  TARGET_ARTIFACT_NAMES,
+  TARGET_SUFFIXES,
   bumpVersion,
   consolidateChangelog,
   formatVersion,
@@ -43,6 +45,7 @@ import {
   parseEntries,
   parseVersion,
   paths,
+  pickArtifact,
   readJson,
   readReleaseHistory,
   rfc2822,
@@ -70,7 +73,7 @@ import {
   updatePackageLock,
 } from '../scripts/version-bump.js'
 
-import { collectProblems } from '../scripts/verify-packaging-assets.js'
+import { collectProblems, unpackagedMainModules } from '../scripts/verify-packaging-assets.js'
 
 import { playwrightCli } from '../scripts/run-packaged-e2e.js'
 
@@ -78,6 +81,7 @@ import { VERSION_FILES, versionProblems } from '../scripts/verify-committed-vers
 import { installHooks } from '../scripts/install-hooks.js'
 
 import { expectedArtifacts, missingArtifacts } from '../scripts/verify-release-artifacts.js'
+import { certificationSteps } from '../scripts/package-linux.js'
 
 const hasTool = (command) => spawnSync('command', ['-v', command], { shell: true }).status === 0
 const canBuildDeb = hasTool('dpkg-deb') && hasTool('fakeroot')
@@ -99,7 +103,7 @@ test('i pre-release sono rifiutati: dpkg li leggerebbe come revisione Debian', (
 })
 
 test('una versione senza trattino produce un pacchetto nativo', () => {
-  // Regola BUILD_DEF 5.4: nativo -> changelog.gz, non changelog.Debian.gz.
+  // Policy Debian: un pacchetto nativo ha changelog.gz, non changelog.Debian.gz.
   // Poiche' parseVersion accetta solo X.Y.Z, il pacchetto e' sempre nativo.
   assert.equal(/-/.test(formatVersion(parseVersion('2.0.1'))), false)
 })
@@ -283,7 +287,7 @@ test('una licenza non riconosciuta viene incorporata integralmente', () => {
   assert.match(copyright, /^ \.$/m)
 })
 
-test('i permessi attesi seguono la tabella BUILD_DEF', () => {
+test('i permessi attesi seguono la policy Debian', () => {
   // I percorsi si compongono con `path.join`, non con letterali POSIX: dentro il
   // pacchetto i nomi hanno la barra, ma la cartella di lavoro usa il separatore
   // del sistema e il riconoscimento di `DEBIAN/` deve reggere entrambi.
@@ -310,15 +314,35 @@ test('il nome degli artefatti resta una macro', () => {
   assert.match(ARTIFACT_NAME, /\$\{ext\}/)
 })
 
-test('la build Windows e portabile: si esegue, non si installa', () => {
+test('Windows ha installer NSIS e portabile, con nomi distinti', () => {
   const build = readJson(paths.packageJson).build
   const targets = build.win.target.map((entry) => (typeof entry === 'string' ? entry : entry.target))
 
-  assert.deepEqual(targets, ['portable'])
-  assert.equal(build.nsis, undefined, 'senza installer non deve restare la sua configurazione')
-  // Un eseguibile portabile che chiede i privilegi di amministratore non e'
-  // portabile: si apre con l'utente corrente.
+  assert.deepEqual(targets.sort(), ['nsis', 'portable'])
+  // Stessa estensione, stessa architettura: con il nome comune il secondo .exe
+  // sovrascriverebbe il primo in release/.
+  assert.equal(build.nsis.artifactName, TARGET_ARTIFACT_NAMES.nsis)
+  assert.equal(build.portable.artifactName, TARGET_ARTIFACT_NAMES.portable)
+  assert.notEqual(TARGET_ARTIFACT_NAMES.nsis, TARGET_ARTIFACT_NAMES.portable)
+  for (const name of Object.values(TARGET_ARTIFACT_NAMES)) {
+    assert.match(name, /^pdfix_v\$\{version\}_\$\{arch\}_/, 'pickArtifact riconosce la versione solo da _v<versione>_')
+  }
+  // Installazione per l'utente corrente, senza privilegi di amministratore:
+  // e' cio' che rende possibile l'installazione silenziosa del collaudo in CI.
+  assert.equal(build.nsis.perMachine, false)
   assert.equal(build.portable.requestExecutionLevel, 'user')
+})
+
+test('Linux produce AppImage, deb e rpm', () => {
+  const targets = readJson(paths.packageJson).build.linux.target
+  for (const target of ['AppImage', 'deb', 'rpm']) assert.ok(targets.includes(target), target)
+})
+
+test('installer e portabile Windows non si confondono in release/', () => {
+  const nomi = ['pdfix_v1.4.0_x64_setup.exe', 'pdfix_v1.4.0_x64_portable.exe', 'pdfix_v1.4.0_x64_setup.exe.blockmap']
+  assert.equal(pickArtifact(nomi, TARGET_SUFFIXES.nsis, '1.4.0'), 'pdfix_v1.4.0_x64_setup.exe')
+  assert.equal(pickArtifact(nomi, TARGET_SUFFIXES.portable, '1.4.0'), 'pdfix_v1.4.0_x64_portable.exe')
+  assert.equal(pickArtifact(['pdfix_v1.4.0_x64_portable.exe'], TARGET_SUFFIXES.nsis, '1.4.0'), null)
 })
 
 test('la build macOS dichiara un DMG per Intel e per Apple Silicon', () => {
@@ -336,16 +360,16 @@ test('le attese sugli artefatti si leggono dai target del manifesto', () => {
   const manifest = readJson(paths.packageJson)
 
   assert.deepEqual(
-    expectedArtifacts(manifest, 'darwin').map(({ extension, arches }) => [extension, arches]),
+    expectedArtifacts(manifest, 'darwin').map(({ suffix, arches }) => [suffix, arches]),
     [['.dmg', ['x64', 'arm64']], ['.zip', ['x64', 'arm64']]],
   )
   assert.deepEqual(
-    expectedArtifacts(manifest, 'win32').map(({ extension }) => extension),
-    ['.exe'],
+    expectedArtifacts(manifest, 'win32').map(({ suffix }) => suffix),
+    ['_setup.exe', '_portable.exe'],
   )
   assert.deepEqual(
-    expectedArtifacts(manifest, 'linux').map(({ extension }) => extension),
-    ['.deb', '.AppImage', '.snap'],
+    expectedArtifacts(manifest, 'linux').map(({ suffix }) => suffix),
+    ['.deb', '.rpm', '.AppImage', '.snap'],
   )
 })
 
@@ -355,7 +379,7 @@ test('un formato dichiarato ma non prodotto viene segnalato', () => {
 
   const problemi = missingArtifacts(soloZip, '1.1.0', attesi)
   assert.equal(problemi.length, 1)
-  assert.match(problemi[0], /dmg: nessun file \.dmg/)
+  assert.match(problemi[0], /dmg: nessun file \*\.dmg/)
 })
 
 test('un DMG per una sola architettura non basta', () => {
@@ -370,9 +394,9 @@ test('un DMG per una sola architettura non basta', () => {
 test('l artefatto della release precedente non vale come prova', () => {
   const attesi = expectedArtifacts(readJson(paths.packageJson), 'win32')
 
-  assert.deepEqual(missingArtifacts(['pdfix_v1.1.0_x64.exe'], '1.1.0', attesi), [])
-  assert.deepEqual(missingArtifacts(['pdfix_v1.0.2_x64.exe'], '1.1.0', attesi), [
-    'portable: nessun file .exe per la versione 1.1.0',
+  assert.deepEqual(missingArtifacts(['pdfix_v1.1.0_x64_setup.exe', 'pdfix_v1.1.0_x64_portable.exe'], '1.1.0', attesi), [])
+  assert.deepEqual(missingArtifacts(['pdfix_v1.0.2_x64_setup.exe', 'pdfix_v1.1.0_x64_portable.exe'], '1.1.0', attesi), [
+    'nsis: nessun file *_setup.exe per la versione 1.1.0',
   ])
 })
 
@@ -382,13 +406,55 @@ test('gli script di build non elencano i target sulla riga di comando', () => {
   // l'architettura del runner, e il DMG Intel non nasceva mai. I target restano
   // dichiarati in `build`, la riga di comando sceglie solo il sistema.
   const scripts = readJson(paths.packageJson).scripts
-  const nomiTarget = /electron-builder[^"]*\b(deb|AppImage|snap|portable|nsis|dmg|zip)\b/
+  const nomiTarget = /electron-builder[^"]*\b(deb|rpm|AppImage|snap|portable|nsis|dmg|zip)\b/
 
-  for (const nome of ['dist', 'dist:linux', 'dist:win', 'dist:mac', 'dist:all']) {
-    assert.doesNotMatch(scripts[nome], nomiTarget, `${nome} non deve fissare i target`)
+  for (const [nome, comando] of Object.entries(scripts)) {
+    if (comando.includes('electron-builder')) assert.doesNotMatch(comando, nomiTarget, `${nome} non deve fissare i target`)
   }
-  assert.match(scripts['dist:mac'], /electron-builder --mac /)
-  assert.match(scripts['dist:win'], /electron-builder --win /)
+  assert.match(scripts['package:mac'], /electron-builder --mac /)
+  assert.match(scripts['package:win'], /electron-builder --win /)
+  assert.deepEqual(
+    certificationSteps({ build: true, linuxTargets: ['deb'] }).find(({ label }) => label.startsWith('electron-builder')).args.slice(1),
+    ['--linux', '--publish', 'never'],
+  )
+})
+
+test('costruire i pacchetti non cambia la versione: il bump sta solo negli script che lo dichiarano', () => {
+  // Regola del progetto: il bump avviene solo su richiesta esplicita. Uno
+  // script che bumpa deve dirlo nel nome, e la catena di packaging non bumpa.
+  const scripts = readJson(paths.packageJson).scripts
+  for (const [nome, comando] of Object.entries(scripts)) {
+    const bumpa = /version:bump|version-bump\.js(?![^&]*--no-bump)/.test(comando) && nome !== 'version:bump'
+    if (bumpa) assert.match(nome, /^dist:bump(:|$)/, `${nome} bumpa ma il nome non lo dice`)
+  }
+  for (const nome of ['package:prepare', 'package:linux', 'certify:linux', 'package:win', 'package:mac']) {
+    assert.ok(scripts[nome], `manca ${nome}`)
+    assert.doesNotMatch(scripts[nome], /version:bump|dist:bump/, `${nome} non deve bumpare`)
+  }
+  assert.equal(Object.keys(scripts).some((nome) => /^dist(:(linux|win|mac|all))?$/.test(nome)), false, 'i vecchi dist* bumpavano senza dirlo')
+
+  const catena = readFileSync(path.join(paths.root, 'scripts', 'package-linux.js'), 'utf8')
+  assert.doesNotMatch(catena, /version:bump|version-bump/)
+  for (const step of certificationSteps({ build: true, linuxTargets: ['deb', 'rpm', 'AppImage', 'snap'] })) {
+    assert.doesNotMatch(step.args.join(' '), /version:bump|dist:bump/, step.label)
+  }
+})
+
+test('i workflow costruiscono senza bump e pubblicano ogni formato', () => {
+  for (const file of ['build.yml', 'ci.yml']) {
+    const workflow = readFileSync(path.join(paths.root, '.github', 'workflows', file), 'utf8')
+    assert.doesNotMatch(workflow, /BUILD_DEF/, `${file}: il documento citato non esiste, il riferimento e docs/WORKFLOW.md`)
+    assert.doesNotMatch(workflow, /^\s*(- )?run: .*npm run (dist|version:bump)/m, `${file} non deve bumpare`)
+  }
+  const release = readFileSync(path.join(paths.root, '.github', 'workflows', 'build.yml'), 'utf8')
+  for (const pattern of ['release/*.deb', 'release/*.rpm', 'release/*.AppImage', 'release/*.exe', 'release/*.dmg']) {
+    assert.ok(release.includes(pattern), `la pubblicazione deve includere ${pattern}`)
+  }
+  for (const comando of ['npm run package:linux', 'npm run package:win', 'npm run package:mac', 'test:e2e:nsis', 'test:e2e:dmg']) {
+    assert.ok(release.includes(comando), `il workflow Release deve eseguire ${comando}`)
+  }
+  assert.match(release, /version-guard\.js check/)
+  assert.match(release, /PDFIX_REQUIRE_BWRAP: '1'/)
 })
 
 test('nessuno script di build tenta di pubblicare', () => {
@@ -438,6 +504,16 @@ test('la guardia si accorge di un manutentore divergente', () => {
   const sorgente = readFileSync(path.join(paths.root, 'scripts', 'verify-packaging-assets.js'), 'utf8')
   assert.match(sorgente, /build\.linux\.maintainer/)
   assert.match(sorgente, /release-history\.json: la versione/)
+})
+
+test('ogni modulo importato dal processo principale finisce nel pacchetto', () => {
+  // Il main non passa da un bundle: un modulo di `core/` non elencato in
+  // `build.files` funziona in sviluppo e manca solo nell'app impacchettata.
+  const files = JSON.parse(readFileSync(paths.packageJson, 'utf8')).build.files
+  assert.deepEqual(unpackagedMainModules(files), [])
+  assert.ok(files.includes('core/errors.js'), 'il main dà ai suoi errori la busta di core/errors.js')
+  const senzaErrori = files.filter((entry) => entry !== 'core/errors.js')
+  assert.deepEqual(unpackagedMainModules(senzaErrori), ['core/errors.js'])
 })
 
 test('gli argomenti di version-bump sono interpretati correttamente', () => {
@@ -843,7 +919,7 @@ test('deb-finalize rifiuta di girare senza fakeroot', () => {
 })
 
 test('i permessi sono letti con find, non con fs.stat', { skip: !canBuildDeb }, () => {
-  // Regressione BUILD_DEF 5.5: sotto fakeroot Node legge i modi reali via statx
+  // Regressione: sotto fakeroot Node legge i modi reali via statx
   // mentre dpkg-deb usa il database di fakeroot. Un file a 0444 nel pacchetto
   // sintetico deve uscire a 0644.
   const version = readReleaseHistory().releases[0].version

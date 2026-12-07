@@ -34,15 +34,18 @@ async function openSettings(page) {
 test('la barra dei menu di Chromium non viene mostrata', async () => {
   const session = await launchApp()
   try {
+    // Il menu c'è ovunque, per le sue scorciatoie (svuota elenco, zoom); su
+    // Windows e Linux la sua barra resta nascosta, anche premendo Alt.
     const menu = await session.app.evaluate(({ Menu }) => Menu.getApplicationMenu())
-    // Su macOS la barra è di sistema e il menu resta; altrove viene rimosso.
-    if (process.platform === 'darwin') expect(menu).not.toBeNull()
-    else expect(menu).toBeNull()
+    expect(menu).not.toBeNull()
 
-    const autoHide = await session.app.evaluate(({ BrowserWindow }) =>
-      BrowserWindow.getAllWindows()[0].isMenuBarAutoHide(),
-    )
-    if (process.platform !== 'darwin') expect(autoHide).toBe(true)
+    const barra = await session.app.evaluate(({ BrowserWindow }) => {
+      const window = BrowserWindow.getAllWindows().find(
+        (candidate) => !candidate.webContents.getURL().includes('splash.html'),
+      )
+      return { visible: window.isMenuBarVisible(), autoHide: window.isMenuBarAutoHide() }
+    })
+    if (process.platform !== 'darwin') expect(barra).toEqual({ visible: false, autoHide: false })
   } finally {
     await session.close()
   }

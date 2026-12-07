@@ -8,6 +8,7 @@
  */
 
 import { PDFArray, PDFDict, PDFHexString, PDFName, PDFNumber, PDFString } from '@cantoo/pdf-lib'
+import { engineError } from '../errors.js'
 
 /** Separatore fra numero di pagina e titolo nell'elenco scritto dall'utente. */
 const SPEC_SEPARATOR = ':'
@@ -28,23 +29,21 @@ export function parseOutlineSpec(text, pageCount) {
 
     const separator = line.indexOf(SPEC_SEPARATOR)
     if (separator < 1) {
-      throw new Error(`Riga non valida: «${line}». Usa la forma «3: Titolo».`)
+      throw engineError('bookmarks.invalidLine', { line })
     }
     const written = line.slice(0, separator).trim()
     const pageNumber = Number(written)
     const title = line.slice(separator + 1).trim()
 
     if (!Number.isInteger(pageNumber) || pageNumber < 1 || pageNumber > pageCount) {
-      throw new Error(`Pagina ${written} inesistente: il documento ne ha ${pageCount}.`)
+      throw engineError('pages.outOfRange', { page: written, count: pageCount })
     }
-    if (title === '') throw new Error(`Manca il titolo del segnalibro per la pagina ${pageNumber}.`)
+    if (title === '') throw engineError('bookmarks.missingTitle', { page: pageNumber })
 
     entries.push({ title, pageIndex: pageNumber - 1 })
   }
 
-  if (entries.length === 0) {
-    throw new Error('Indica almeno un segnalibro, per esempio «1: Introduzione».')
-  }
+  if (entries.length === 0) throw engineError('bookmarks.empty')
   return entries
 }
 

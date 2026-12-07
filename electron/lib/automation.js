@@ -45,6 +45,16 @@ export function fixtureSaveDir() {
 }
 
 /**
+ * Risposta alla conferma dei link esterni sotto test: `open` apre, qualunque
+ * altro valore (o nessuno) annulla. Sotto automazione la finestra nativa non
+ * compare mai: bloccherebbe il test. L'apertura resta `shell.openExternal`,
+ * che i test sostituiscono come per la segnalazione di un problema.
+ */
+export function fixtureExternalAnswer() {
+  return process.env.PDFIX_E2E_EXTERNAL_ANSWER || null
+}
+
+/**
  * Durata alternativa dello splash, in millisecondi.
  *
  * I test end-to-end non possono permettersi tre secondi per ciascuno dei
@@ -64,4 +74,26 @@ export function isAutomated() {
 /** Cartella dati alternativa, per isolare le preferenze dei test. */
 export function overriddenUserDataDir() {
   return process.env.PDFIX_USER_DATA || null
+}
+
+/**
+ * L'invito mensile a donare può comparire? Sempre fuori dai test; sotto
+ * automazione mai, salvo `PDFIX_E2E_APPEAL=1` (solo i test dell'invito), così
+ * la suite esistente non trova una finestra in più. Non è un interruttore per
+ * l'utente: fuori dall'automazione la variabile non conta.
+ */
+export function donationAppealAllowed() {
+  return !isAutomated() || process.env.PDFIX_E2E_APPEAL === '1'
+}
+
+/**
+ * Orologio dell'invito e del contatore delle elaborazioni. Sotto automazione
+ * `PDFIX_E2E_NOW` (data ISO) lo sostituisce, per provare il cambio di mese.
+ *
+ * @returns {Date}
+ */
+export function appealNow() {
+  const forced = isAutomated() ? process.env.PDFIX_E2E_NOW : null
+  const date = forced ? new Date(forced) : null
+  return date && !Number.isNaN(date.getTime()) ? date : new Date()
 }

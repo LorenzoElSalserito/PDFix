@@ -1,6 +1,6 @@
 {
   "name": "pdfix",
-  "version": "1.3.3",
+  "version": "1.3.5",
   "description": "Your Swiss Army knife for PDFs",
   "license": "AGPL-3.0-or-later",
   "homepage": "https://github.com/LorenzoElSalserito/PDFix",
@@ -29,10 +29,14 @@
     "icons": "node scripts/generate-icons.js",
     "test:unit": "vitest run --config vitest.config.js",
     "test:core": "node --test test/",
-    "test:e2e": "npm run build && playwright test",
+    "test:e2e": "npm run build && node scripts/run-e2e.js",
     "test:e2e:packaged": "node scripts/run-packaged-e2e.js",
     "test:e2e:snap": "node scripts/run-packaged-e2e.js --snap",
     "test:e2e:appimage": "node scripts/run-packaged-e2e.js --appimage",
+    "test:e2e:deb": "node scripts/run-packaged-e2e.js --deb",
+    "test:e2e:rpm": "node scripts/run-packaged-e2e.js --rpm",
+    "test:e2e:nsis": "node scripts/run-packaged-e2e.js --nsis",
+    "test:e2e:dmg": "node scripts/run-packaged-e2e.js --dmg",
     "test": "npm run test:unit && npm run test:core && npm run test:e2e",
     "version:bump": "node scripts/version-bump.js",
     "version:show": "node scripts/version-bump.js --no-bump --dry-run",
@@ -41,13 +45,19 @@
     "hooks:install": "node scripts/install-hooks.js",
     "verify:artifacts": "node scripts/verify-release-artifacts.js",
     "verify:deb": "node scripts/verify-deb.js",
+    "verify:rpm": "node scripts/verify-rpm.js",
     "verify:snap": "node scripts/snap-finalize.js",
+    "smoke:packaged": "node scripts/smoke-packaged.js",
     "package:prepare": "npm run icons && npm run build && npm run verify:packaging",
-    "dist": "npm run version:bump && npm run package:prepare && electron-builder --publish never",
-    "dist:linux": "npm run version:bump && npm run package:prepare && electron-builder --linux --publish never",
-    "dist:win": "npm run version:bump && npm run package:prepare && electron-builder --win --publish never",
-    "dist:mac": "npm run version:bump && npm run package:prepare && electron-builder --mac --publish never",
-    "dist:all": "npm run version:bump && npm run package:prepare && electron-builder --linux --win --publish never",
+    "package:linux": "node scripts/package-linux.js",
+    "certify:linux": "node scripts/package-linux.js --certify-only",
+    "package:win": "npm run package:prepare && electron-builder --win --publish never",
+    "package:mac": "npm run package:prepare && electron-builder --mac --publish never",
+    "dist:bump": "npm run version:bump && npm run package:prepare && electron-builder --publish never",
+    "dist:bump:linux": "npm run version:bump && npm run package:linux",
+    "dist:bump:win": "npm run version:bump && npm run package:win",
+    "dist:bump:mac": "npm run version:bump && npm run package:mac",
+    "dist:bump:all": "npm run version:bump && npm run package:prepare && electron-builder --linux --win --publish never",
     "prepare": "node scripts/install-hooks.js"
   },
   "devDependencies": {
@@ -65,7 +75,7 @@
     "happy-dom": "^20.11.1",
     "js-yaml": "^5.4.1",
     "node-forge": "^1.4.0",
-    "pdfjs-dist": "^6.3.289",
+    "pdfjs-dist": "6.3.289",
     "png-to-ico": "^3.0.2",
     "postcss": "^8.4.0",
     "sharp": "^0.35.4",
@@ -92,6 +102,7 @@
       "dist/**/*",
       "electron/**/*",
       "core/catalog.js",
+      "core/errors.js",
       "build/icon.png",
       "package.json",
       "!node_modules/**/*",
@@ -100,6 +111,7 @@
     "linux": {
       "target": [
         "deb",
+        "rpm",
         "AppImage",
         "snap"
       ],
@@ -144,6 +156,12 @@
     "win": {
       "target": [
         {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
           "target": "portable",
           "arch": [
             "x64"
@@ -152,7 +170,19 @@
       ],
       "icon": "build/icon.ico"
     },
+    "nsis": {
+      "artifactName": "pdfix_v${version}_${arch}_setup.${ext}",
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "PDFix",
+      "deleteAppDataOnUninstall": false,
+      "unicode": true
+    },
     "portable": {
+      "artifactName": "pdfix_v${version}_${arch}_portable.${ext}",
       "requestExecutionLevel": "user",
       "unicode": true
     },

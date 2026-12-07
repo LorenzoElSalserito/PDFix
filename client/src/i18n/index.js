@@ -23,11 +23,26 @@ export function resolveLanguage(language) {
   return language in dictionaries ? language : 'it'
 }
 
+/** Sostituisce i segnaposto `{nome}` con i valori forniti. */
+function interpolate(text, vars) {
+  if (!vars) return text
+  return text.replace(/\{(\w+)\}/g, (match, name) => (name in vars ? String(vars[name]) : match))
+}
+
 /**
+ * Il secondo argomento è il testo di riserva oppure, se è un oggetto, i valori
+ * dei segnaposto: `t('files.moved', { name, position, total })`. I numeri
+ * entrano nella frase invece di esservi concatenati, così l'ordine delle
+ * parole resta libero in ogni lingua.
+ *
  * @param {string} language
- * @returns {(key: string, fallback?: string) => string}
+ * @returns {(key: string, fallbackOrVars?: string | object, vars?: object) => string}
  */
 export function createTranslator(language) {
   const dictionary = dictionaries[resolveLanguage(language)]
-  return (key, fallback) => dictionary[key] ?? it[key] ?? fallback ?? key
+  return (key, fallbackOrVars, vars) => {
+    const fallback = typeof fallbackOrVars === 'string' ? fallbackOrVars : undefined
+    const values = typeof fallbackOrVars === 'object' ? fallbackOrVars : vars
+    return interpolate(dictionary[key] ?? it[key] ?? fallback ?? key, values)
+  }
 }

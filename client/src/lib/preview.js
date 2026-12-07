@@ -5,33 +5,13 @@
  * documento viene disegnato da pdf.js in un canvas, senza uscire dal computer
  * e senza passare dal motore — che sa scrivere PDF, non disegnarli.
  *
- * Il worker di pdf.js non può essere caricato da un file: la finestra vive su
- * `file://` e Chromium rifiuta uno script di worker con la stessa origine
- * opaca. Il codice del worker viene quindi incorporato nel bundle come testo e
- * avviato da un Blob, che invece è consentito.
+ * pdf.js arriva dal loader comune (`viewer/engine/pdfjs.js`): stessa build,
+ * stesso worker e stessi asset offline del visualizzatore, così anche qui si
+ * vedono le scansioni JBIG2/CCITT, le immagini JPEG 2000 e i testi CJK con
+ * font non incorporati.
  */
 
-/**
- * pdf.js viene caricato solo quando serve davvero — cioè quando si apre la
- * finestra della firma — e nella variante «legacy», che non richiede le
- * ultime aggiunte del linguaggio: la stessa cartella `client/` viene montata
- * anche dai test dei componenti, dove il motore JavaScript è quello di Node.
- */
-let loaded = null
-
-async function pdfjsWithWorker() {
-  if (loaded) return loaded
-  loaded = (async () => {
-    const [pdfjs, worker] = await Promise.all([
-      import('pdfjs-dist/legacy/build/pdf.min.mjs'),
-      import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?raw'),
-    ])
-    const blob = new Blob([worker.default], { type: 'text/javascript' })
-    pdfjs.GlobalWorkerOptions.workerSrc = URL.createObjectURL(blob)
-    return pdfjs
-  })()
-  return loaded
-}
+import { documentOptions, loadPdfjs } from '../viewer/engine/pdfjs.js'
 
 /**
  * Apre un documento a partire dai suoi byte.
@@ -40,15 +20,10 @@ async function pdfjsWithWorker() {
  * @returns {Promise<{pageCount: number, renderPage: Function, destroy: Function}>}
  */
 export async function openDocument(bytes) {
-  const pdfjs = await pdfjsWithWorker()
-  const task = pdfjs.getDocument({
-    data: bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes),
-    // Nessuna valutazione di codice e nessuna richiesta di rete: l'anteprima
-    // resta un disegno, non un ambiente di esecuzione.
-    isEvalSupported: false,
-    disableAutoFetch: true,
-    disableStream: true,
-  })
+  const pdfjs = await loadPdfjs()
+  const task = pdfjs.getDocument(
+    await documentOptions({ data: bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes) }),
+  )
   const document = await task.promise
 
   return {
@@ -78,8 +53,8 @@ export async function openDocument(bytes) {
     },
 
     /**
-     * Chiude il documento e libera il worker: si passa dal task di
-     * caricamento, che è l'oggetto che pdf.js garantisce distruggibile.
+     * Chiude il documento: si passa dal task di caricamento, che è l'oggetto
+     * che pdf.js garantisce distruggibile. Il worker condiviso resta.
      */
     destroy() {
       return task.destroy()

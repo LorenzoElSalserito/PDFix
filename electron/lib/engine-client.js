@@ -8,7 +8,8 @@
  * essere applicato semplicemente terminando il figlio.
  */
 
-import { fork as forkChild } from 'node:child_process'
+import { fork } from 'node:child_process'
+import { engineError, failure } from '../../core/errors.js'
 
 const KILL_GRACE_MS = 2000
 
@@ -17,9 +18,8 @@ const KILL_GRACE_MS = 2000
  * @param {string} options.engineEntry percorso del bundle del motore
  * @param {() => number} options.memoryLimitMb limite di heap da applicare
  * @param {() => number} options.timeoutMs tempo massimo per una richiesta
- * @param {typeof forkChild} [options.fork] iniettabile nei test
  */
-export function createEngineClient({ engineEntry, memoryLimitMb, timeoutMs, fork = forkChild }) {
+export function createEngineClient({ engineEntry, memoryLimitMb, timeoutMs }) {
   const running = new Set()
 
   function terminate(child) {
@@ -35,7 +35,7 @@ export function createEngineClient({ engineEntry, memoryLimitMb, timeoutMs, fork
    * Esegue una richiesta sul motore.
    *
    * @param {object} request
-   * @param {{onProgress?: (progress: object) => void}} [handlers]
+   * @param {{onProgress?: (progress: object) => void, kind?: 'run'|'inspect'}} [handlers]
    * @returns {Promise<object>} busta `{ok, ...}` prodotta dal motore
    */
   function run(request, { onProgress, kind = 'run' } = {}) {
@@ -44,7 +44,10 @@ export function createEngineClient({ engineEntry, memoryLimitMb, timeoutMs, fork
       const child = fork(engineEntry, [], {
         execArgv: [`--max-old-space-size=${limit}`],
         env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
-        stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+        // Lo stdout non viene letto: in `pipe`, un figlio che scrivesse molto
+        // si bloccherebbe a buffer pieno. Lo stderr serve a riconoscere
+        // l'esaurimento della memoria.
+        stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
       })
       running.add(child)
 
@@ -61,7 +64,7 @@ export function createEngineClient({ engineEntry, memoryLimitMb, timeoutMs, fork
       }
 
       const timer = setTimeout(() => {
-        finish({ ok: false, error: `Elaborazione interrotta: superato il timeout di ${Math.round(timeoutMs() / 1000)} s.` })
+        finish(failure(engineError('engine.timeout', { seconds: Math.round(timeoutMs() / 1000) })))
       }, timeoutMs())
 
       child.on('message', (message) => {
@@ -71,19 +74,25 @@ export function createEngineClient({ engineEntry, memoryLimitMb, timeoutMs, fork
       })
 
       child.on('error', () => {
-        finish({ ok: false, error: 'Impossibile avviare il motore di elaborazione.' })
+        finish(failure(engineError('engine.startFailed')))
       })
 
-      child.on('exit', (code, signal) => {
+      // `close`, non `exit`: arriva dopo la chiusura dello stderr, quindi il
+      // messaggio di memoria esaurita è già stato letto tutto.
+      child.on('close', (code, signal) => {
         if (settled) return
         if (/heap out of memory|Allocation failed/i.test(stderr)) {
-          finish({ ok: false, error: `Memoria insufficiente: il limite di ${limit} MB è stato superato. Aumentalo nelle impostazioni.` })
+          finish(failure(engineError('engine.outOfMemory', { limit })))
           return
         }
-        finish({
-          ok: false,
-          error: stderr.trim().split('\n').pop() || `Motore terminato in modo anomalo (codice ${code ?? signal}).`,
-        })
+        // L'eccezione che ha fatto cadere il motore non ha traduzione, ma è più
+        // utile del solo codice d'uscita. Si cerca la riga dell'errore: Node
+        // chiude lo stderr con la propria versione, che non spiega nulla.
+        const cause = stderr
+          .split('\n')
+          .map((line) => line.trim())
+          .findLast((line) => /\b\w*Error\b/.test(line))
+        finish(cause ? failure(new Error(cause)) : failure(engineError('engine.crashed', { exit: code ?? signal })))
       })
 
       child.send({ id: 1, request, kind })

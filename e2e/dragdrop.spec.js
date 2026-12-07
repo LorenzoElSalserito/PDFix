@@ -94,10 +94,10 @@ test('l area di caricamento si evidenzia mentre il puntatore la sorvola', async 
     const uploader = page.getByTestId('uploader')
 
     await dragOverUploader(page, 'dragover')
-    await expect(uploader).toHaveClass(/border-blue-500/)
+    await expect(uploader).toHaveAttribute('data-dragging', 'true')
 
     await dragOverUploader(page, 'dragleave')
-    await expect(uploader).not.toHaveClass(/border-blue-500/)
+    await expect(uploader).not.toHaveAttribute('data-dragging', 'true')
   } finally {
     await session.close()
   }

@@ -1,3 +1,226 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/*
+ * Design token di PDFix.
+ *
+ * I colori sono canali RGB separati da spazi, così Tailwind può applicare
+ * l'opacità (`bg-ink/5`). Una sola famiglia di neutri (slate) per entrambi i
+ * temi; i rapporti di contrasto sono in docs/DESIGN-BRIEF.md §8.5.
+ * `--line-strong` è l'unico valore fuori dalla scala slate: slate-400 non
+ * arriva a 3:1 sul bianco, slate-500 è più scuro del necessario.
+ */
+@layer base {
+  :root {
+    --canvas: 248 250 252;
+    --surface: 255 255 255;
+    --surface-sunken: 248 250 252;
+    --surface-hover: 241 245 249;
+    --field: 255 255 255;
+    --line: 226 232 240;
+    --line-strong: 124 138 160;
+    --ink: 15 23 42;
+    --ink-muted: 71 85 105;
+    --ink-subtle: 100 116 139;
+    /* «Tavolo» del visualizzatore: il fondo attorno alle pagine, che restano bianche. */
+    --desk: 226 232 240;
+    /*
+     * Evidenziazione della ricerca sul foglio, uguale nei due temi (la carta
+     * resta bianca): corrispondenze amber-300 al 35 % con sottolineatura
+     * amber-700, corrente amber-400 al 45 % con contorno orange-700.
+     */
+    --find-match: 252 211 77;
+    --find-match-line: 180 83 9;
+    --find-current: 251 191 36;
+    --find-current-line: 194 65 12;
+
+    --accent: 37 99 235;
+    --accent-hover: 29 78 216;
+    --accent-ink: 29 78 216;
+    --accent-soft: 239 246 255;
+    --accent-line: 59 130 246;
+    --on-accent: 255 255 255;
+    --focus: 37 99 235;
+
+    --info-bg: 239 246 255;
+    --info-line: 191 219 254;
+    --info-ink: 30 64 175;
+    --success-bg: 240 253 244;
+    --success-line: 187 247 208;
+    --success-ink: 22 101 52;
+    --danger-bg: 254 242 242;
+    --danger-line: 254 202 202;
+    --danger-ink: 185 28 28;
+    --warn-ink: 180 83 9;
+    --pdfa-bg: 236 253 245;
+    --pdfa-line: 5 150 105;
+    --pdfa-ink: 4 120 87;
+    /* Cuore dell'invito a donare (rose-600), grafica: 4,7:1 sul bianco, 4,3:1 su accent-soft. */
+    --heart: 225 29 72;
+
+    --scrim: 15 23 42 / 0.4;
+    --shadow-rgb: 15 23 42;
+    --shadow-alpha: 0.08;
+
+    --radius-control: 0.5rem;
+    --radius-panel: 0.75rem;
+
+    --duration-fast: 120ms;
+    --duration-base: 180ms;
+    --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  .dark {
+    --canvas: 2 6 23;
+    --surface: 15 23 42;
+    --surface-sunken: 2 6 23;
+    --surface-hover: 30 41 59;
+    --field: 2 6 23;
+    --line: 51 65 85;
+    --line-strong: 100 116 139;
+    --ink: 241 245 249;
+    --ink-muted: 203 213 225;
+    --ink-subtle: 148 163 184;
+    --desk: 2 6 23;
+
+    --accent-ink: 96 165 250;
+    --accent-soft: 23 37 84;
+    --focus: 96 165 250;
+
+    --info-bg: 23 37 84;
+    --info-line: 30 58 138;
+    --info-ink: 191 219 254;
+    --success-bg: 5 46 22;
+    --success-line: 20 83 45;
+    --success-ink: 187 247 208;
+    --danger-bg: 69 10 10;
+    --danger-line: 127 29 29;
+    --danger-ink: 252 165 165;
+    --warn-ink: 251 191 36;
+    --pdfa-bg: 2 44 34;
+    --pdfa-line: 16 185 129;
+    --pdfa-ink: 110 231 183;
+    /* rose-400: 6,6:1 su slate-900, 5,5:1 su accent-soft. */
+    --heart: 251 113 133;
+
+    --scrim: 2 6 23 / 0.7;
+    --shadow-rgb: 0 0 0;
+    --shadow-alpha: 0.4;
+  }
+
+  html {
+    background-color: rgb(var(--canvas));
+    color: rgb(var(--ink));
+  }
+
+  ::selection {
+    background-color: rgb(var(--accent) / 0.25);
+  }
+
+  /*
+   * Barre di scorrimento nei colori dei token, in tutta l'app (elenco, dialoghi,
+   * visualizzatore). Solo pseudo-elementi WebKit: Electron è sempre Chromium, e
+   * `scrollbar-color` li disattiverebbe togliendo hover e angoli arrotondati.
+   * Il cursore usa `line-strong`, almeno 3:1 sulle superfici in entrambi i temi.
+   */
+  ::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+  }
+
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background-color: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    min-height: 32px;
+    min-width: 32px;
+    border: 3px solid transparent;
+    border-radius: 9999px;
+    background-color: rgb(var(--line-strong));
+    background-clip: content-box;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: rgb(var(--ink-subtle));
+  }
+
+  ::-webkit-scrollbar-thumb:active {
+    background-color: rgb(var(--ink-muted));
+  }
+
+  /*
+   * Un solo anello di focus per tutta l'interfaccia: il contorno non occupa
+   * spazio, quindi comparire e sparire non sposta nulla.
+   */
+  :focus-visible {
+    outline: 2px solid rgb(var(--focus));
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :root {
+      --duration-fast: 0ms;
+      --duration-base: 0ms;
+    }
+
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* Ricette condivise: ogni controllo nasce con focus, hover e disabled. */
+@layer components {
+  .field {
+    @apply rounded-control border border-line-strong bg-field px-3 py-1.5 text-sm text-ink transition-colors;
+    @apply placeholder:text-ink-subtle hover:border-ink-subtle;
+    @apply focus-visible:border-accent focus-visible:outline-offset-0;
+    @apply disabled:cursor-not-allowed disabled:bg-surface-hover disabled:text-ink-subtle disabled:hover:border-line-strong;
+  }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-control px-4 py-2 text-sm font-medium transition-colors;
+    @apply disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .btn-primary {
+    @apply btn bg-accent text-on-accent enabled:hover:bg-accent-hover enabled:active:bg-accent-hover;
+  }
+
+  .btn-secondary {
+    @apply btn border border-line-strong bg-surface text-ink enabled:hover:bg-surface-hover enabled:active:bg-line;
+  }
+
+  .btn-sm {
+    @apply px-3 py-1.5;
+  }
+
+  .btn-text {
+    @apply rounded-control px-1 text-sm text-ink-muted transition-colors hover:text-ink;
+  }
+
+  .btn-text-danger {
+    @apply btn-text hover:text-danger-ink;
+  }
+
+  .btn-icon {
+    @apply inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-control text-ink-muted transition-colors;
+    @apply hover:bg-surface-hover hover:text-ink active:bg-line;
+  }
+
+  .checkbox {
+    @apply h-4 w-4 shrink-0 cursor-pointer accent-accent disabled:cursor-not-allowed;
+  }
+
+  .section-title {
+    @apply text-xs font-semibold uppercase tracking-wide text-ink-muted;
+  }
+}

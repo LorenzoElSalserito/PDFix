@@ -7,7 +7,7 @@
  * sistema operativo mentre PDFix è aperto.
  */
 
-import { onUnmounted, ref } from 'vue'
+import { onUnmounted } from 'vue'
 
 export const DARK_CLASS = 'dark'
 
@@ -19,30 +19,29 @@ export function isDarkTheme(theme, prefersDark) {
 }
 
 export function useTheme() {
-  const current = ref('sistema')
-  const dark = ref(false)
+  let current = 'sistema'
   const query = globalThis.matchMedia?.('(prefers-color-scheme: dark)') ?? null
 
   function paint() {
-    dark.value = isDarkTheme(current.value, query?.matches)
+    const dark = isDarkTheme(current, query?.matches)
     const root = globalThis.document?.documentElement
     if (!root) return
-    root.classList.toggle(DARK_CLASS, dark.value)
+    root.classList.toggle(DARK_CLASS, dark)
     // Fa combaciare i controlli nativi (barre di scorrimento, campi) con il tema.
-    root.style.colorScheme = dark.value ? 'dark' : 'light'
+    root.style.colorScheme = dark ? 'dark' : 'light'
   }
 
   function apply(theme) {
-    current.value = theme ?? 'sistema'
+    current = theme ?? 'sistema'
     paint()
   }
 
   const onSystemChange = () => {
-    if (current.value === 'sistema') paint()
+    if (current === 'sistema') paint()
   }
 
   query?.addEventListener?.('change', onSystemChange)
   onUnmounted(() => query?.removeEventListener?.('change', onSystemChange))
 
-  return { apply, dark, current }
+  return { apply }
 }

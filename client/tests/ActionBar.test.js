@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import ActionBar from '../src/components/ActionBar.vue'
 import { OPERATIONS } from './helpers.js'
+import { useI18n } from '../src/composables/useI18n.js'
 
 const pdfDocuments = (count) =>
   Array.from({ length: count }, (_, index) => ({ id: String(index), name: `f${index}.pdf`, path: `/f${index}.pdf` }))
@@ -55,8 +56,22 @@ describe('ActionBar', () => {
     expect(conImmagini.get('[data-testid="action-images"]').attributes('disabled')).toBeUndefined()
   })
 
+  it('spiega nella lingua scelta perche un operazione non e disponibile', () => {
+    const { setLanguage } = useI18n()
+    setLanguage('en')
+    try {
+      const wrapper = mountBar({ documents: pdfDocuments(1) })
+      expect(wrapper.get('[data-testid="action-merge"]').attributes('title')).toBe(
+        'Needs at least 2 files (you have 1).',
+      )
+    } finally {
+      setLanguage('it')
+    }
+  })
+
   it('mostra lo stato di elaborazione sull operazione in corso', () => {
     const wrapper = mountBar({ busy: true, runningOperation: 'merge' })
+    expect(wrapper.get('[data-testid="action-merge"]').attributes('aria-busy')).toBe('true')
     expect(wrapper.get('[data-testid="action-merge"]').text()).toContain('Elaborazione')
     expect(wrapper.get('[data-testid="action-convert"]').attributes('disabled')).toBeDefined()
   })
@@ -109,8 +124,8 @@ describe('ActionBar: gruppi', () => {
   it('segna le operazioni che producono sempre PDF/A', () => {
     const wrapper = tutte()
     const conversione = wrapper.get('[data-testid="action-convert"]')
-    expect(conversione.find('span.bg-emerald-500').exists()).toBe(true)
-    expect(wrapper.get('[data-testid="action-merge"]').find('span.bg-emerald-500').exists()).toBe(false)
+    expect(conversione.find('[data-testid="pdfa-always"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="action-merge"]').find('[data-testid="pdfa-always"]').exists()).toBe(false)
   })
 
   it('mette ogni pulsante nel gruppo dichiarato dal catalogo', () => {

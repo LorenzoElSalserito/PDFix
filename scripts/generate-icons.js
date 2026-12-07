@@ -10,7 +10,7 @@
  *
  * Prodotti:
  *   build/icon.png              1024×1024, usato dalla finestra e da AppImage
- *   build/icons/*.png           set completo per il pacchetto Debian
+ *   build/icons/*.png           set completo per i pacchetti Linux (.deb, .rpm, snap)
  *   build/icon.ico              Windows (NSIS ed eseguibile)
  *   build/icon.icns             macOS (bundle .app e DMG)
  *   client/src/assets/app-icon.png  icona mostrata nell'intestazione dell'app
@@ -18,12 +18,10 @@
 
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { isEntrypoint } from './lib/release-meta.js'
+import { isEntrypoint, repoRoot } from './lib/release-meta.js'
 import sharp from 'sharp'
 import pngToIco from 'png-to-ico'
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const buildDir = path.join(repoRoot, 'build')
 const iconsDir = path.join(buildDir, 'icons')
 const rendererAssetsDir = path.join(repoRoot, 'client', 'src', 'assets')

@@ -12,14 +12,9 @@ export default {
   ...operationDescriptor('unprotect'),
 
   async run({ files, output, params, onProgress }) {
-    const password = String(params.password ?? '')
-    if (password.trim() === '') {
-      throw new Error('Indica la password con cui il documento è stato protetto.')
-    }
-
     // Aprire con la password decifra il documento: da qui in poi è un
     // documento qualunque, e salvarlo produce un file senza protezione.
-    const document = await loadDocument(files[0], { password })
+    const document = await loadDocument(files[0], { password: params.password })
     onProgress?.({ index: 0, total: 1, file: files[0], pages: document.getPageCount() })
 
     const bytes = await saveDocument(document, output)

@@ -229,6 +229,7 @@ export function installBridge(overrides = {}) {
     describeDroppedFiles: vi.fn(async () => [{ path: '/tmp/c.pdf', name: 'c.pdf', size: 512 }]),
     chooseFile: vi.fn(async () => '/tmp/loghi/logo.png'),
     readFileBytes: vi.fn(async () => new Uint8Array([1, 2, 3])),
+    revealFile: vi.fn(async (filePath) => ({ ok: true, path: filePath })),
     run: vi.fn(async () => ({ ok: true, output: '/tmp/out.pdf', pages: 3, bytes: 4096, pdfa: false })),
     diagnostics: vi.fn(async () => ({ ok: true, heapLimitMb: 4096, totalMemoryMb: 16000 })),
     inspect: vi.fn(async () => ({
@@ -250,6 +251,8 @@ export function installBridge(overrides = {}) {
     })),
     reportBug: vi.fn(async () => ({ ok: true, url: 'mailto:...' })),
     donate: vi.fn(async () => ({ ok: true, url: 'https://www.paypal.com/paypalme/lorenzodemarco92' })),
+    // Di serie l'invito mensile non compare: i test che lo vogliono lo chiedono.
+    appeal: vi.fn(async () => ({ show: false, processed: { month: 0, total: 0 }, upcoming: 'ocr', features: 26 })),
     operations: vi.fn(async () => OPERATIONS),
     onProgress: vi.fn((listener) => {
       listeners.progress.push(listener)
@@ -274,7 +277,13 @@ export function installBridge(overrides = {}) {
       listeners.menu.push(listener)
       return () => {}
     }),
-    showAbout: vi.fn(),
+    viewer: {
+      open: vi.fn(async (filePath) => ({ handle: 'h1', size: 1024, name: filePath.split('/').pop() })),
+      read: vi.fn(async (_handle, begin, end) => new Uint8Array(end - begin)),
+      close: vi.fn(async () => true),
+      openExternal: vi.fn(async (url) => ({ ok: true, opened: false, url })),
+      setPresence: vi.fn(async () => true),
+    },
     ...overrides,
   }
   globalThis.window.pdfix = bridge

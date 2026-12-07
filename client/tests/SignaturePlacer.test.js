@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
 import SignaturePlacer from '../src/components/SignaturePlacer.vue'
 import { installBridge } from './helpers.js'
 
@@ -18,6 +18,26 @@ const ultimo = (wrapper) => wrapper.emitted('update:modelValue').at(-1)[0]
 describe('SignaturePlacer', () => {
   beforeEach(() => {
     installBridge()
+  })
+
+  it('se il main rifiuta l anteprima mostra il motivo tradotto', async () => {
+    installBridge({
+      readFileBytes: vi.fn(async (filePath) =>
+        filePath.endsWith('.pdf')
+          ? {
+              ok: false,
+              code: 'preview.tooLarge',
+              params: { size: 120, max: 100 },
+              error: 'Documento troppo grande per l’anteprima (120 MB, massimo 100 MB).',
+            }
+          : new Uint8Array([1, 2, 3]),
+      ),
+    })
+    const wrapper = montaPlacer({ documentPath: '/tmp/enorme.pdf' })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="signature-page-fallback"]').text()).toContain(
+      'Documento troppo grande per l’anteprima (120 MB, massimo 100 MB).',
+    )
   })
 
   it('chiede l immagine prima di mostrare il foglio', () => {
@@ -50,6 +70,46 @@ describe('SignaturePlacer', () => {
 
     await overlay.trigger('keydown', { key: 'ArrowLeft', shiftKey: true })
     expect(ultimo(wrapper).x).toBe(0)
+  })
+
+  it('+ e − ridimensionano la firma, Maiusc di dieci passi', async () => {
+    const wrapper = montaPlacer()
+    const overlay = wrapper.get('[data-testid="signature-overlay"]')
+
+    await overlay.trigger('keydown', { key: '+' })
+    expect(ultimo(wrapper).width).toBeCloseTo(0.21, 5)
+
+    await overlay.trigger('keydown', { key: '-', shiftKey: true })
+    expect(ultimo(wrapper).width).toBeCloseTo(0.1, 5)
+    // La posizione non cambia: si ridimensiona dall'angolo in alto a sinistra.
+    expect(ultimo(wrapper).x).toBe(0.5)
+  })
+
+  it('Alt con le frecce ridimensiona invece di spostare', async () => {
+    const wrapper = montaPlacer()
+    const overlay = wrapper.get('[data-testid="signature-overlay"]')
+
+    await overlay.trigger('keydown', { key: 'ArrowRight', altKey: true })
+    expect(ultimo(wrapper).x).toBe(0.5)
+    expect(ultimo(wrapper).width).toBeCloseTo(0.21, 5)
+
+    await overlay.trigger('keydown', { key: 'ArrowDown', altKey: true })
+    expect(ultimo(wrapper).y).toBe(0.5)
+    expect(ultimo(wrapper).width).toBeCloseTo(0.19, 5)
+  })
+
+  it('annuncia posizione e larghezza dopo un comando da tastiera', async () => {
+    const wrapper = montaPlacer()
+    await wrapper.get('[data-testid="signature-overlay"]').trigger('keydown', { key: 'ArrowUp', shiftKey: true })
+    expect(wrapper.get('[data-testid="signature-announcer"]').text()).toBe(
+      'Firma a 50% da sinistra e 45% dall’alto, larga 20%',
+    )
+  })
+
+  it('da un nome alle frecce di pagina', () => {
+    const wrapper = montaPlacer()
+    expect(wrapper.get('[data-testid="signature-page-previous"]').attributes('aria-label')).toBe('Pagina precedente')
+    expect(wrapper.get('[data-testid="signature-page-next"]').attributes('aria-label')).toBe('Pagina successiva')
   })
 
   it('ignora i tasti che non spostano nulla', async () => {

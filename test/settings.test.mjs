@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 
 import {
+  APP_FEATURES,
   MEMORY_LIMIT_MAX_MB,
   MEMORY_LIMIT_MIN_MB,
   SETTINGS_FIELDS,
@@ -17,9 +18,10 @@ import {
   defaultSettings,
   effectiveMemoryLimitMb,
   normalizeSettings,
+  rendererPatch,
 } from '../electron/lib/settings-schema.js'
 import { createSettingsStore } from '../electron/lib/settings.js'
-import { OPTIONAL_OPERATIONS } from '../core/catalog.js'
+import { OPERATIONS, OPTIONAL_OPERATIONS } from '../core/catalog.js'
 
 function workspace() {
   const dir = mkdtempSync(path.join(tmpdir(), 'pdfix-settings-'))
@@ -37,6 +39,16 @@ test('ogni campo dello schema ha un valore predefinito valido', () => {
   for (const operation of OPTIONAL_OPERATIONS) {
     assert.equal(defaults.features[operation.name], true)
   }
+})
+
+test('le funzionalità dell’app sono attive di serie, spegnibili e non coincidono con un’operazione', () => {
+  const names = new Set(OPERATIONS.map((operation) => operation.name))
+  for (const feature of APP_FEATURES) {
+    assert.equal(names.has(feature.name), false, `${feature.name} non è un’operazione`)
+    assert.equal(defaultSettings().features[feature.name], true)
+    assert.equal(normalizeSettings({ features: { [feature.name]: false } }).features[feature.name], false)
+  }
+  assert.ok(APP_FEATURES.some((feature) => feature.name === 'viewer'), 'il visualizzatore si può spegnere')
 })
 
 test('normalizeSettings riporta i valori fuori scala nell’intervallo', () => {
@@ -127,6 +139,25 @@ test('all() restituisce una copia: mutarla non tocca lo stato', () => {
     snapshot.features.merge = false
     assert.notEqual(store.all().memoryLimitMb, 1)
     assert.equal(store.isFeatureEnabled('merge'), true)
+  } finally {
+    cleanup()
+  }
+})
+
+test('il renderer non riscrive lastFolder, stato interno del main', () => {
+  // La finestra delle preferenze rimanda tutti i valori caricati all'apertura:
+  // un lastFolder aggiornato nel frattempo non deve tornare indietro.
+  assert.deepEqual(rendererPatch({ theme: 'scuro', lastFolder: '/vecchia' }), { theme: 'scuro' })
+  assert.deepEqual(rendererPatch(null), {})
+  assert.deepEqual(rendererPatch('tema'), {})
+
+  const { file, cleanup } = workspace()
+  try {
+    const store = createSettingsStore({ filePath: file })
+    store.set({ lastFolder: '/nuova' })
+    store.set(rendererPatch({ ...store.all(), lastFolder: '/vecchia', zoomPercent: 125 }))
+    assert.equal(store.all().lastFolder, '/nuova')
+    assert.equal(store.all().zoomPercent, 125)
   } finally {
     cleanup()
   }

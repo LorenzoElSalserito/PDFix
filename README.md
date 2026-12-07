@@ -11,8 +11,9 @@ library: you install it, you open it, it works.
 
 <br clear="left" />
 
-Available for **Windows**, **macOS** (Intel and Apple Silicon) and **Linux**
-(`.deb`, AppImage and Snap), in **English** and **Italian**.
+Available for **Windows** (installer or portable), **macOS** (Intel and Apple
+Silicon) and **Linux** (AppImage, `.deb`, `.rpm` and Snap), in **English** and
+**Italian**.
 
 ---
 
@@ -44,7 +45,7 @@ Available for **Windows**, **macOS** (Intel and Apple Silicon) and **Linux**
 | **Split at bookmarks** | One file per top-level bookmark, each named after the bookmark. |
 | **Protect with a password** | Encrypts the document with AES-256 and sets what a reader may print, copy or change. |
 | **Remove the protection** | Produces an unencrypted copy, given the password. |
-| **Signature on the page** | Places your scanned signature — a PNG or a JPG — on the page: drag it onto the live preview of the document, resize it, pick the page. |
+| **Signature on the page** | Places your scanned signature — a PNG or a JPG — on the page: drag it onto the live preview of the document, resize it, pick the page. With the keyboard: arrows move it, <kbd>+</kbd> and <kbd>−</kbd> resize it. |
 | **Optimise** | Repacks the document to make it smaller, without touching the pages. |
 
 **Trim margins is framing, not redaction.** The content outside the visible area
@@ -79,11 +80,16 @@ PDF/A-1b file straight away.
 
 | System | File | How |
 |---|---|---|
-| Windows | `pdfix_vX.Y.Z_x64.exe` | Portable: run it, no installation. Nothing is written outside the app folder and `%TEMP%`. |
+| Windows | `pdfix_vX.Y.Z_x64_setup.exe` | Installer for your user account, no administrator rights: pick the folder, get Start menu and desktop shortcuts, uninstall from *Settings → Apps*. |
+| Windows | `pdfix_vX.Y.Z_x64_portable.exe` | Portable: run it, no installation. Nothing is written outside the app folder and `%TEMP%`. |
 | macOS | `pdfix_vX.Y.Z_arm64.dmg` / `_x64.dmg` | Open the disk image and drag PDFix into Applications. |
 | Debian / Ubuntu | `pdfix_vX.Y.Z_amd64.deb` | `sudo apt install ./pdfix_vX.Y.Z_amd64.deb` |
+| Fedora / RHEL / openSUSE | `pdfix_vX.Y.Z_x86_64.rpm` | `sudo dnf install ./pdfix_vX.Y.Z_x86_64.rpm` (openSUSE: `sudo zypper install ./…`) |
 | Snap | `pdfix_vX.Y.Z_amd64.snap` | `sudo snap install --dangerous ./pdfix_vX.Y.Z_amd64.snap` |
 | Any Linux | `pdfix_vX.Y.Z_x86_64.AppImage` | `chmod +x`, then run it. |
+
+The macOS packages are not signed: if macOS refuses to open PDFix the first
+time, allow it from *System Settings → Privacy & Security → Open Anyway*.
 
 ---
 
@@ -92,10 +98,13 @@ PDF/A-1b file straight away.
 When you launch PDFix a small logo window appears for a moment: the app is
 warming up its engine, and the main window opens as soon as everything is ready.
 
-1. **Add files** — click the drop area, drag files onto it, or press
+1. **Add files** — click the drop area (or reach it with <kbd>Tab</kbd> and
+   press <kbd>Enter</kbd>), drag files onto it, or press
    <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>O</kbd>.
-2. **Put them in order** — drag the handle on the left of each row. Remove a
-   file with the ✕, or empty the list.
+2. **Put them in order** — drag the handle on the left of each row, or focus
+   the handle and use the arrow keys (<kbd>Alt</kbd>+arrows work from anywhere
+   on the row). Remove a file with the ✕, or empty the list
+   (<kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Backspace</kbd>).
 3. **Pick a command** — only the commands that fit what you loaded stay
    enabled; hover a disabled one to read why.
 4. **Set the details** — commands that need them (page ranges, angle, watermark
@@ -105,6 +114,51 @@ warming up its engine, and the main window opens as soon as everything is ready.
 
 The result is written straight to disk and the app tells you how many pages it
 produced and how big the file is.
+
+### Viewing a document
+
+You can read any PDF in the list without leaving PDFix: click the eye button on
+its row, double-click the row, or focus the row and press <kbd>Enter</kbd>.
+The document opens over the whole window and is drawn on your computer, with
+no network access.
+
+| To… | Do this |
+|---|---|
+| Move between pages | Scroll, use ‹ and ›, type a page number and press <kbd>Enter</kbd>, or press <kbd>Home</kbd>/<kbd>End</kbd> for the first and last page (<kbd>←</kbd>/<kbd>→</kbd> also turn pages when nothing scrolls sideways). When the document numbers its own pages (for example roman numerals in a book's front matter) the toolbar shows that number with the real position, such as "iii (3 of 120)", and the page field accepts either |
+| Zoom | − and +, the zoom menu (automatic, page width, whole page, actual size, 25%–400%), <kbd>Ctrl</kbd>+mouse wheel, or <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>=</kbd>, <kbd>-</kbd> and <kbd>0</kbd> (actual size). While the viewer is open these shortcuts zoom the document, not the interface |
+| See all pages | The panel button at the left of the toolbar shows **Thumbnails**, and **Contents** when the document has a table of contents. Click a thumbnail or an entry, or move with the arrow keys and press <kbd>Enter</kbd>. On wide windows the panel sits beside the page and stays as you left it until PDFix closes; on small windows it slides over the page and closes after you pick one |
+| Find text | <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>F</kbd> or the magnifier. The bar shows "3 of 12"; <kbd>Enter</kbd>/<kbd>Shift</kbd>+<kbd>Enter</kbd>, <kbd>F3</kbd>/<kbd>Shift</kbd>+<kbd>F3</kbd> or <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>G</kbd> go to the next or previous match. **Match case**, **Whole word** and **Highlight all** refine the search; <kbd>Esc</kbd> closes the bar. A scanned document with no text says so: searching it would need text recognition (OCR), which PDFix does not offer today |
+| Rotate | ↺ and ↻ turn the view only: the file on disk is not changed (use **Rotate pages** for that) |
+| Copy text | Select it with the mouse and press <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>C</kbd>, unless the document forbids copying |
+| Follow links | Links inside the document jump to their page; a web or e-mail link asks for confirmation, showing the full address, and then opens in your browser or mail program |
+| Close | <kbd>Esc</kbd> or ✕ — you are back on the row you started from |
+
+A damaged file shows a message with **Try again** and **Close**.
+A password-protected document asks for its password (the eye button shows what
+you typed). A wrong password lets you try again; **Cancel** or <kbd>Esc</kbd>
+closes the viewer. The password only unlocks the view: it is not saved,
+logged or sent anywhere, and the file stays protected — use **Remove the
+protection** to change that. Don't need the viewer? Switch it off under
+**Settings → Features**.
+
+#### Opening and comparing a result
+
+After an operation succeeds, the result message offers:
+
+- **Open** — shows the new PDF in the viewer straight away.
+- **Compare** — puts the original (**Before**) and the result (**After**) side
+  by side, for operations that turn one PDF into one PDF (rotate, watermark,
+  crop, number, optimize…). With **Sync** on, scrolling or zooming one side
+  takes the other to the same page and zoom; switch it off to move them
+  separately. On small windows the two documents take turns, with a
+  **Before**/**After** tab each.
+- **Show in folder** — opens your file manager with the result selected. It
+  is the only action for results that are not PDFs, such as the JSON list of
+  form fields.
+
+When an operation fills a folder (split, split by bookmarks, Bates numbering)
+the message lists the first files it produced, each one opening in the viewer
+with a click, followed by "and N more".
 
 ---
 
@@ -121,7 +175,7 @@ Open them with the gear button or <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>,</kbd>.
 | **Processing timeout** | How long a job may run before it is stopped. |
 | **PDF/A by default** | Pre-selects PDF/A conversion at startup. |
 | **Remember last folder** | Open and save dialogs start where you left off. |
-| **Features** | Switch off the commands you never use: they disappear from the toolbar. |
+| **Features** | Switch off the commands you never use: they disappear from the toolbar. The document viewer can be switched off here too. |
 
 “Measure real limit” runs a real processing job and reports the memory ceiling
 actually in force — handy when a big document fails and you want to know
@@ -145,11 +199,40 @@ AGPLv3 and every feature works the same either way.
 
 ---
 
+## Supporting PDFix
+
+PDFix is written and maintained by one person, in his spare time. To keep it
+free, open source and without ads, accounts or tracking, it asks for support
+in a plain, transparent way:
+
+- **Once a month**, the first time you start PDFix in a new calendar month, a
+  short note from the developer appears after the splash screen. It never
+  appears on the very first start after installing, never more than once a
+  month, and never on top of another dialog, the document viewer or a task in
+  progress.
+- It suggests **€5, €10 (marked "suggested"), €25 or €50**, each with what it
+  helps pay for, plus **Other amount**. Choosing one opens PayPal in your
+  browser with that amount filled in; PDFix never sees the payment and never
+  knows whether you donated.
+- **Not now**, the ✕ button or Esc close it straight away.
+- **It cannot be turned off** — there is no setting for it. That is a
+  deliberate choice, and the reason this section exists: you know in advance
+  exactly what it does. **PDFix works exactly the same whether you donate or
+  not**; no feature is limited, delayed or unlocked.
+- To show what PDFix did for you, the note mentions how many tasks it completed
+  last month. That count is a **local counter** in your preferences file: it
+  never leaves your computer, and the note itself is part of the app — nothing
+  is downloaded.
+
+---
+
 ## Privacy
 
 PDFix opens files you point it at, writes the file you ask for, and nothing
 else. It makes no network connections, collects no telemetry and stores nothing
-beyond your own preferences (a single JSON file in your user profile).
+beyond your own preferences (a single JSON file in your user profile, which
+also holds the month of the last donation note and the local count of
+completed tasks described in [Supporting PDFix](#supporting-pdfix)).
 
 ---
 
@@ -162,17 +245,62 @@ npm run dev          # development, with hot reload
 npm test             # interface, engine and end-to-end suites
 ```
 
-Requirements: Node.js 20.19+ and npm 9+. Packaging for Linux additionally uses
-`fakeroot`, `dpkg-dev` and `squashfs-tools`.
+Requirements: Node.js 20.19+ and npm 9+. On Linux the end-to-end suite always
+runs under a virtual display (`xvfb-run -a`, from the `xvfb` package), never on
+your real screen.
+
+### Packages
+
+Building packages **never changes the version**. Every package is certified on
+the final artifact before it counts as ready:
+
+| Command | Builds | Certified by |
+|---|---|---|
+| `npm run package:linux` | AppImage, `.deb`, `.rpm`, Snap | the same command, locally (and in CI) |
+| `npm run package:win` | NSIS installer + portable `.exe` (x64) | the *Release* workflow on GitHub Actions |
+| `npm run package:mac` | `.dmg` + `.zip`, x64 and arm64 (macOS only) | the *Release* workflow on GitHub Actions |
+
+`npm run package:linux` is a single command that builds **and** certifies:
+format checks (`verify:artifacts`, `verify:deb`, `verify:rpm`, snap image),
+the bundled runtimes started from a relocated copy with the host `PATH`
+disabled inside a `bwrap` sandbox (`smoke:packaged`), the full end-to-end suite
+on the extracted payload of every format, isolated the same way and always
+under a virtual display (`xvfb-run`), and a final check that the version files
+are unchanged. `npm run certify:linux` runs the certification alone on what is
+already in `release/`. Temporary files go to `~/.cache/pdfix-build/tmp`
+(override with `PDFIX_BUILD_TMPDIR`), because `/tmp` is often a small tmpfs.
+
+Linux host tools: `fakeroot`, `dpkg-dev`, `rpm`, `cpio`, `squashfs-tools`,
+`xvfb`; `bubblewrap` for the sandbox (without it the checks still run, with the
+host `PATH` disabled only) and optionally `lintian`:
 
 ```bash
-npm run dist         # packages for the current platform
-npm run dist:linux   # .deb + AppImage + Snap
-npm run dist:win     # Windows portable executable
-npm run dist:mac     # macOS disk image (macOS only)
+sudo apt install fakeroot dpkg-dev rpm cpio squashfs-tools xvfb bubblewrap lintian
 ```
 
-Packages come out in `release/`.
+On a machine shared with other heavy jobs, run the chain under the machine's
+job guard, if it has one:
+
+```bash
+heavy-guard run pdfix-package -- npm run package:linux
+```
+
+Windows and macOS are certified only by CI: the *Release* workflow installs the
+NSIS installer silently into a temporary folder, runs the bundled engine from
+the installed app and from the portable executable, runs the end-to-end suite on
+the installed app and uninstalls it; on macOS it copies the app out of each
+`.dmg` and runs the suite on that copy.
+
+Packages come out in `release/` as `pdfix_vX.Y.Z_<arch>.<ext>`.
+
+### Releasing (bumps the version)
+
+The version changes only when a release is asked for explicitly:
+`npm run version:bump` (patch; `-- --minor`, `-- --major`, `-- --set X.Y.Z`)
+updates `package.json`, `package-lock.json`, `CHANGELOG.md` and
+`release-history.json` together. The `dist:bump*` scripts chain that bump with
+a build (`dist:bump:linux` = bump + `package:linux`); every other script leaves
+the version alone.
 
 ---
 

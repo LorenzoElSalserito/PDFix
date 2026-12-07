@@ -11,7 +11,7 @@ export function isParamVisible(param, values) {
   return !rule || values?.[rule.key] === rule.equals
 }
 
-/** Valori iniziali proposti da un descrittore. */
-export function defaultValues(operation) {
-  return Object.fromEntries((operation?.params ?? []).map((param) => [param.key, param.default]))
+/** Valori iniziali dichiarati da un elenco di parametri. */
+export function defaultsOf(params) {
+  return Object.fromEntries((params ?? []).map((param) => [param.key, param.default]))
 }

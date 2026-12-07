@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import App from '../src/App.vue'
+import Uploader from '../src/components/Uploader.vue'
 import { SETTINGS_SNAPSHOT, installBridge } from './helpers.js'
 
 async function mountApp(overrides) {
@@ -69,6 +70,60 @@ describe('App', () => {
     await flushPromises()
     expect(wrapper.get('[data-testid="status-error"]').text()).toContain('Memoria insufficiente')
     expect(wrapper.find('[data-testid="status-success"]').exists()).toBe(false)
+  })
+
+  it('traduce il rifiuto del processo principale nella lingua dell interfaccia', async () => {
+    const rifiuto = {
+      ok: false,
+      code: 'engine.timeout',
+      params: { seconds: 600 },
+      error: 'Elaborazione interrotta: superato il timeout di 600 s.',
+    }
+    const { wrapper } = await mountApp({ run: vi.fn(async () => rifiuto) })
+    await wrapper.get('[data-testid="language-select"]').setValue('en')
+    await flushPromises()
+    await addTwoFiles(wrapper)
+    await wrapper.get('[data-testid="action-merge"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="status-error"]').text()).toContain(
+      'Processing stopped: the 600 s time limit was exceeded.',
+    )
+  })
+
+  it('un file scelto e rifiutato mostra il motivo tradotto, come il trascinamento', async () => {
+    const rifiuto = (code, params, error) => vi.fn(async () => ({ ok: false, code, params, error }))
+    const { wrapper } = await mountApp({
+      chooseFiles: rifiuto('files.unsupported', { path: '/tmp/x.txt' }, 'File non valido o non supportato: /tmp/x.txt'),
+      describeDroppedFiles: rifiuto(
+        'files.droppedUnsupported',
+        { name: 'x.txt' },
+        'Uno dei file trascinati non è un documento o un’immagine supportata: x.txt',
+      ),
+    })
+    await addTwoFiles(wrapper)
+    expect(wrapper.get('[data-testid="status-error"]').text()).toContain('File non valido o non supportato: /tmp/x.txt')
+    expect(wrapper.find('[data-testid="file-list"]').exists()).toBe(false)
+
+    await wrapper.get('[data-testid="language-select"]').setValue('en')
+    await flushPromises()
+    await addTwoFiles(wrapper)
+    expect(wrapper.get('[data-testid="status-error"]').text()).toContain('Invalid or unsupported file: /tmp/x.txt')
+
+    await wrapper.getComponent(Uploader).vm.$emit('dropped', [])
+    await flushPromises()
+    expect(wrapper.get('[data-testid="status-error"]').text()).toContain(
+      'One of the dropped files is not a supported document or image: x.txt',
+    )
+  })
+
+  it('se il canale dei file fallisce del tutto resta un messaggio dell interfaccia', async () => {
+    const { wrapper } = await mountApp({
+      chooseFiles: vi.fn(async () => {
+        throw new Error("Error invoking remote method 'files:choose'")
+      }),
+    })
+    await addTwoFiles(wrapper)
+    expect(wrapper.get('[data-testid="status-error"]').text()).toContain('Impossibile aprire i file scelti.')
   })
 
   it('non segnala nulla se l utente annulla il salvataggio', async () => {
@@ -190,6 +245,19 @@ describe('App', () => {
     expect(bridge.settings.set.mock.calls[0][0].language).toBe('en')
     expect(wrapper.text()).toContain('Merge, edit and convert PDFs')
     expect(wrapper.text()).toContain('Click to add files')
+    expect(document.documentElement.lang).toBe('en')
+  })
+
+  it('Esc chiude prima la finestra dei parametri, poi le altre', async () => {
+    const { wrapper } = await mountApp()
+    await addTwoFiles(wrapper)
+    await wrapper.get('[data-testid="remove-file"]').trigger('click')
+    await wrapper.get('[data-testid="action-extract"]').trigger('click')
+    await flushPromises()
+
+    globalThis.window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await flushPromises()
+    expect(wrapper.find('[data-testid="operation-dialog"]').exists()).toBe(false)
   })
 
   it('chiede i parametri prima di eseguire un operazione che li dichiara', async () => {
@@ -283,5 +351,22 @@ describe('App', () => {
     })
     await addTwoFiles(wrapper)
     expect(wrapper.get('[data-testid="pdfa-toggle"]').element.checked).toBe(true)
+  })
+})
+
+describe('App: visualizzatore', () => {
+  beforeEach(() => {
+    delete globalThis.window.pdfix
+  })
+
+  it('le righe PDF hanno Visualizza; spento nelle preferenze, sparisce senza riavvio', async () => {
+    const { wrapper, listeners } = await mountApp()
+    await addTwoFiles(wrapper)
+    expect(wrapper.findAll('[data-testid="view-file"]')).toHaveLength(2)
+
+    const values = { ...SETTINGS_SNAPSHOT.values, features: { ...SETTINGS_SNAPSHOT.values.features, viewer: false } }
+    listeners.settings.forEach((listener) => listener(values))
+    await flushPromises()
+    expect(wrapper.find('[data-testid="view-file"]').exists()).toBe(false)
   })
 })

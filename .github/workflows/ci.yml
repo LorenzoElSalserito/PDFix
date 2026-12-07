@@ -17,7 +17,7 @@ permissions:
   contents: read
 
 env:
-  # BUILD_DEF §3.5: in CI la versione arriva dal commit, non da un bump locale.
+  # In CI la versione arriva dal commit, mai da un bump (docs/WORKFLOW.md §2.1).
   PDFIX_NO_BUMP: '1'
 
 jobs:
@@ -64,7 +64,7 @@ jobs:
       # runner Windows e macOS hanno gia' una sessione grafica.
       - name: Test end-to-end (Linux)
         if: runner.os == 'Linux'
-        run: xvfb-run --auto-servernum npm run test:e2e
+        run: npm run test:e2e  # su Linux scripts/run-e2e.js si avvolge da solo in xvfb-run
 
       - name: Test end-to-end (Windows e macOS)
         if: runner.os != 'Linux'

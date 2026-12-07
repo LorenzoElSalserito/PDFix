@@ -17,6 +17,7 @@ import { plainAddPlaceholder } from '@signpdf/placeholder-plain'
 import { P12Signer } from '@signpdf/signer-p12'
 import { SignPdf } from '@signpdf/signpdf'
 import { operationDescriptor } from '../catalog.js'
+import { engineError } from '../errors.js'
 import { loadDocument, serializeDocument } from '../pdf/document.js'
 
 /**
@@ -30,31 +31,31 @@ import { loadDocument, serializeDocument } from '../pdf/document.js'
 const SIGNATURE_LENGTH = 16384
 
 /**
- * Traduce in italiano gli errori delle librerie di firma.
+ * Traduce in errori con codice quelli delle librerie di firma.
  *
  * Sono messaggi rivolti a chi sviluppa: senza traduzione l'utente leggerebbe
  * «PKCS#12 MAC could not be verified» senza capire che ha sbagliato password.
+ *
+ * @returns {import('../errors.js').EngineError}
  */
 export function describeSigningError(error) {
   const message = String(error?.message || error)
   if (/mac could not be verified|invalid password/i.test(message)) {
-    return 'Password del certificato errata: il file non è stato firmato.'
+    return engineError('sign.wrongPassword')
   }
   if (/Unable to read the file|asn1|Too few bytes|invalid/i.test(message) && /p12|pkcs/i.test(message)) {
-    return 'Il file scelto non è un certificato PKCS#12 valido.'
+    return engineError('sign.invalidCertificate')
   }
   if (/exceed|placeholder/i.test(message)) {
-    return 'La firma non entra nello spazio riservato: il certificato ha una catena troppo lunga.'
+    return engineError('sign.tooLarge')
   }
-  return `Firma non riuscita: ${message}`
+  return engineError('sign.failed', { detail: message })
 }
 
 export default {
   ...operationDescriptor('sign'),
 
   async run({ files, output, params, onProgress }) {
-    const passphrase = String(params.passphrase ?? '')
-
     // Il documento viene riscritto prima di firmarlo: lo spazio riservato si
     // inserisce con una revisione incrementale, che richiede una tabella xref
     // classica — quella che PDFix produce sempre.
@@ -65,16 +66,16 @@ export default {
     try {
       const withPlaceholder = plainAddPlaceholder({
         pdfBuffer: normalized,
-        reason: String(params.motivo ?? '').trim() || 'Sottoscrizione del documento',
-        contactInfo: String(params.contatto ?? '').trim(),
-        name: String(params.nome ?? '').trim(),
-        location: String(params.luogo ?? '').trim(),
+        reason: params.motivo.trim() || 'Sottoscrizione del documento',
+        contactInfo: params.contatto.trim(),
+        name: params.nome.trim(),
+        location: params.luogo.trim(),
         signatureLength: SIGNATURE_LENGTH,
         appName: 'PDFix',
       })
 
       const certificate = await readFile(params.certificato)
-      const signer = new P12Signer(certificate, { passphrase })
+      const signer = new P12Signer(certificate, { passphrase: params.passphrase })
       // Si istanzia la classe invece di usare l'istanza predefinita del
       // pacchetto: sotto ESM quell'export arriva annidato in `default`, e la
       // forma esplicita non dipende dall'interoperabilità fra i due sistemi.
@@ -90,7 +91,7 @@ export default {
         sources: 1,
       }
     } catch (error) {
-      throw new Error(describeSigningError(error))
+      throw describeSigningError(error)
     }
   },
 }

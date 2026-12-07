@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { isRunnable, unavailableReason } from '../src/composables/useOperations.js'
 import { useDocuments } from '../src/composables/useDocuments.js'
 import { isDarkTheme } from '../src/composables/useTheme.js'
+import { useI18n } from '../src/composables/useI18n.js'
 
 const merge = { name: 'merge', label: 'Unisci PDF', minFiles: 2, maxFiles: null }
 const convert = { name: 'convert', label: 'Converti', minFiles: 1, maxFiles: 1 }
@@ -34,23 +35,34 @@ describe('disponibilita delle operazioni', () => {
     expect(unavailableReason(immagini, pdf(1))).toMatch(/solo file \.jpg/)
     expect(unavailableReason(convert, pdf(1))).toBe('')
   })
+
+  it('spiega il motivo nella lingua dell interfaccia', () => {
+    const { setLanguage } = useI18n()
+    setLanguage('en')
+    try {
+      expect(unavailableReason(merge, pdf(1))).toBe('Needs at least 2 files (you have 1).')
+      expect(unavailableReason(convert, pdf(3))).toBe('Too many files: the limit for this operation is 1 (you have 3).')
+      expect(unavailableReason(immagini, pdf(1))).toBe('This operation only accepts .jpg, .png files.')
+    } finally {
+      setLanguage('it')
+    }
+  })
 })
 
 describe('elenco documenti', () => {
   it('aggiunge, deduplica, rimuove e svuota', () => {
-    const { documents, add, remove, clear, paths, count, totalSize } = useDocuments()
+    const { documents, add, remove, clear, paths } = useDocuments()
     add([{ path: '/a.pdf', name: 'a.pdf', size: 10 }, { path: '/b.pdf', name: 'b.pdf', size: 20 }])
-    expect(count.value).toBe(2)
-    expect(totalSize.value).toBe(30)
+    expect(documents.value).toHaveLength(2)
 
     add([{ path: '/a.pdf', name: 'a.pdf', size: 10 }])
-    expect(count.value).toBe(2)
+    expect(documents.value).toHaveLength(2)
 
     expect(paths.value).toEqual(['/a.pdf', '/b.pdf'])
     remove(documents.value[0].id)
     expect(paths.value).toEqual(['/b.pdf'])
     clear()
-    expect(count.value).toBe(0)
+    expect(documents.value).toHaveLength(0)
   })
 
   it('assegna identificatori distinti', () => {

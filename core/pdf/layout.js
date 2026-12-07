@@ -10,6 +10,8 @@
  * verificano senza costruire documenti.
  */
 
+import { engineError } from '../errors.js'
+
 /** Un millimetro in punti tipografici: l'unità del PDF è 1/72 di pollice. */
 export const PT_PER_MM = 72 / 25.4
 
@@ -21,10 +23,36 @@ export const PAGE_SIZES = {
   letter: { width: 612, height: 792 },
 }
 
-/** Rotazione ridotta a uno dei quattro quarti, anche da valori negativi. */
+/**
+ * Rotazione ridotta al quarto di giro più vicino, nell'intervallo 0–270, anche
+ * da valori negativi o oltre il giro completo. Lo standard ammette per
+ * `/Rotate` solo multipli di 90: un valore diverso viene arrotondato.
+ */
 export function quarterTurn(rotation) {
-  const normalized = ((Math.round(Number(rotation) || 0) % 360) + 360) % 360
-  return normalized - (normalized % 90)
+  const turns = Math.round((Number(rotation) || 0) / 90)
+  return (((turns % 4) + 4) % 4) * 90
+}
+
+/** Distanza dal bordo di numeri, etichette e timbri, in punti (circa 8 mm). */
+export const EDGE_MARGIN = 24
+
+/**
+ * Angolo in basso a sinistra di un riquadro accostato a un bordo della pagina.
+ *
+ * @param {string} position `alto|basso` + `-` + `sinistra|centro|destra`
+ * @param {{width: number, height: number}} page
+ * @param {{width: number, height: number}} box
+ */
+export function edgePosition(position, page, box) {
+  const [vertical, horizontal] = String(position).split('-')
+  const x =
+    horizontal === 'sinistra'
+      ? EDGE_MARGIN
+      : horizontal === 'destra'
+        ? page.width - EDGE_MARGIN - box.width
+        : (page.width - box.width) / 2
+  const y = vertical === 'alto' ? page.height - EDGE_MARGIN - box.height : EDGE_MARGIN
+  return { x, y }
 }
 
 /**
@@ -80,7 +108,7 @@ export function insetCell(cell, margin) {
   const width = cell.width - margin * 2
   const height = cell.height - margin * 2
   if (width <= 0 || height <= 0) {
-    throw new Error('Il margine è più grande dello spazio disponibile: riducilo.')
+    throw engineError('layout.marginTooLarge')
   }
   return { x: cell.x + margin, y: cell.y + margin, width, height }
 }
@@ -137,7 +165,7 @@ export function sheetGrid(perSheet) {
  * @returns {(number|null)[]} indici a coppie: fronte, retro, fronte, retro…
  */
 export function bookletOrder(pageCount) {
-  if (pageCount < 1) throw new Error('Il documento non ha pagine.')
+  if (pageCount < 1) throw engineError('layout.noPages')
   const total = Math.ceil(pageCount / 4) * 4
   const order = []
   for (let sheet = 0; sheet < total / 4; sheet++) {

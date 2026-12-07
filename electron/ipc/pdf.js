@@ -8,15 +8,12 @@
 
 import { dialog, ipcMain } from 'electron'
 import path from 'node:path'
-import {
-  OPERATIONS,
-  inputExtensionsOf,
-  operationDescriptor,
-  outputExtensionsOf,
-  outputModeOf,
-} from '../../core/catalog.js'
+import { inputExtensionsOf, outputExtensionsOf, outputModeOf } from '../../core/catalog.js'
+import { engineError, failure, operationParams } from '../../core/errors.js'
 import { describeFiles } from '../lib/pdf-files.js'
-import { fixtureSaveDir, fixtureSavePath } from '../lib/automation.js'
+import { requestedOperation, unregisteredPath } from '../lib/operation-access.js'
+import { appealNow, fixtureSaveDir, fixtureSavePath, isAutomated } from '../lib/automation.js'
+import { countProcessed } from '../lib/donation-appeal.js'
 import { translator } from '../lib/strings.js'
 
 function defaultOutputPath({ descriptor, files, state, pdfa }) {
@@ -71,14 +68,22 @@ async function chooseDestination({ descriptor, files, state, pdfa, window }) {
   return { output: hasAccepted ? chosen : `${chosen}${accepted[0]}` }
 }
 
-export function registerPdfHandlers({ getWindow, settings, engine }) {
+export function registerPdfHandlers({ getWindow, settings, engine, documents }) {
+  const checkOperation = (name) =>
+    requestedOperation(name, {
+      isFeatureEnabled: (feature) => settings.isFeatureEnabled(feature),
+      automated: isAutomated(),
+    })
+
+  // Ogni rifiuto del main ha la busta del motore `{ok: false, code, params,
+  // error}`: l'interfaccia lo traduce allo stesso modo.
   ipcMain.handle('pdf:run', async (event, request) => {
-    const descriptor = operationDescriptor(request?.operation)
-    if (descriptor.optional && !settings.isFeatureEnabled(descriptor.name)) {
-      return { ok: false, error: `Funzionalità disattivata nelle impostazioni: ${descriptor.label}.` }
-    }
+    const { descriptor, failure: refused } = checkOperation(request?.operation)
+    if (refused) return refused
 
     const files = Array.isArray(request?.files) ? request.files : []
+    const foreign = unregisteredPath(descriptor, files, request?.params, documents)
+    if (foreign) return failure(engineError('files.notAllowed', { path: String(foreign) }))
     try {
       const described = describeFiles(files)
       const accepted = inputExtensionsOf(descriptor)
@@ -86,10 +91,10 @@ export function registerPdfHandlers({ getWindow, settings, engine }) {
         (file) => !accepted.includes(path.extname(file.path).toLowerCase()),
       )
       if (rejected) {
-        return { ok: false, error: `«${descriptor.label}» accetta solo file ${accepted.join(', ')}.` }
+        return failure(engineError('files.wrongType', { ...operationParams(descriptor), extensions: accepted }))
       }
     } catch (error) {
-      return { ok: false, error: error.message }
+      return failure(error)
     }
 
     const state = settings.all()
@@ -107,10 +112,21 @@ export function registerPdfHandlers({ getWindow, settings, engine }) {
       settings.set({ lastFolder: destination.outputDir ?? path.dirname(destination.output) })
     }
 
-    return engine.run(
+    const result = await engine.run(
       { operation: descriptor.name, files, pdfa, params: request?.params ?? {}, ...destination },
       { onProgress: (progress) => event.sender.send('pdf:progress', progress) },
     )
+    // I file prodotti sono documenti dell'utente quanto quelli scelti. Con
+    // `outputs` (uscita a cartella) `output` è la cartella, non un documento.
+    if (result?.ok) {
+      documents.allow(result.outputs ?? result.output)
+      // Contatore locale per l'invito mensile: resta in settings.json, non lascia
+      // il computer. Un errore di scrittura non deve guastare un esito riuscito.
+      try {
+        settings.updateDonationAppeal((state) => countProcessed(state, appealNow()))
+      } catch {}
+    }
+    return result
   })
 
   /**
@@ -118,17 +134,15 @@ export function registerPdfHandlers({ getWindow, settings, engine }) {
    * di mostrare la finestra dei valori.
    */
   ipcMain.handle('pdf:inspect', async (_event, request) => {
-    const descriptor = operationDescriptor(request?.operation)
-    if (descriptor.optional && !settings.isFeatureEnabled(descriptor.name)) {
-      return { ok: false, error: `Funzionalità disattivata nelle impostazioni: ${descriptor.label}.` }
-    }
+    const { descriptor, failure: refused } = checkOperation(request?.operation)
+    if (refused) return refused
     const files = Array.isArray(request?.files) ? request.files : []
+    const foreign = unregisteredPath(descriptor, files, {}, documents)
+    if (foreign) return failure(engineError('files.notAllowed', { path: String(foreign) }))
     return engine.inspect({ operation: descriptor.name, files })
   })
 
   // Diagnostica: gira nello stesso tipo di processo dell'elaborazione, quindi
   // riporta il limite di memoria realmente in vigore.
   ipcMain.handle('engine:diagnostics', () => engine.run({ operation: 'diagnostics', files: [] }))
-
-  ipcMain.handle('catalog:all', () => OPERATIONS)
 }

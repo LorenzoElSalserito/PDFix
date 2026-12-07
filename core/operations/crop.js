@@ -8,6 +8,7 @@
  */
 
 import { operationDescriptor } from '../catalog.js'
+import { engineError } from '../errors.js'
 import { loadDocument, saveDocument } from '../pdf/document.js'
 import { PT_PER_MM } from '../pdf/layout.js'
 import { parsePageSelection } from '../pdf/pages.js'
@@ -27,7 +28,7 @@ export function croppedBox(box, trim, pageNumber) {
   const width = box.width - trim.left - trim.right
   const height = box.height - trim.top - trim.bottom
   if (width <= 0 || height <= 0) {
-    throw new Error(`Il ritaglio non lascia nulla della pagina ${pageNumber}: riduci i margini.`)
+    throw engineError('crop.nothingLeft', { page: pageNumber })
   }
   return { x: box.x + trim.left, y: box.y + trim.bottom, width, height }
 }
@@ -37,14 +38,12 @@ export default {
 
   async run({ files, output, params, onProgress }) {
     const trim = {
-      top: Number(params.topMm) * PT_PER_MM,
-      right: Number(params.rightMm) * PT_PER_MM,
-      bottom: Number(params.bottomMm) * PT_PER_MM,
-      left: Number(params.leftMm) * PT_PER_MM,
+      top: params.topMm * PT_PER_MM,
+      right: params.rightMm * PT_PER_MM,
+      bottom: params.bottomMm * PT_PER_MM,
+      left: params.leftMm * PT_PER_MM,
     }
-    if (Object.values(trim).every((value) => value === 0)) {
-      throw new Error('Indica almeno un margine da ritagliare.')
-    }
+    if (Object.values(trim).every((value) => value === 0)) throw engineError('crop.noMargins')
 
     const document = await loadDocument(files[0])
     const indices = parsePageSelection(params.pages, document.getPageCount())

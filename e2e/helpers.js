@@ -122,6 +122,7 @@ export async function pageCountOf(filePath) {
  * @param {string} [options.paramFile]   file restituito ai parametri che ne chiedono uno
  * @param {string} [options.dropDir]     cartella su cui risolvere i file trascinati
  * @param {string} [options.userDataDir] cartella preferenze da riusare fra due avvii
+ * @param {Record<string, string>} [options.env] variabili d'ambiente in più
  */
 /**
  * Restituisce la finestra dell'applicazione, ignorando lo splash.
@@ -147,6 +148,7 @@ export async function launchApp({
   dropDir,
   userDataDir,
   splashMs = 0,
+  env = {},
 } = {}) {
   const dataDir = userDataDir ?? mkdtempSync(path.join(tmpdir(), 'pdfix-e2e-'))
   const outputPath = savePath ?? path.join(dataDir, 'risultato.pdf')
@@ -165,10 +167,12 @@ export async function launchApp({
       ...(paramFile ? { PDFIX_E2E_PARAM_FILE: paramFile } : {}),
       ...(dropDir ? { PDFIX_E2E_DROP_DIR: dropDir } : {}),
       ...(splashMs === null ? {} : { PDFIX_SPLASH_MS: String(splashMs) }),
+      ...env,
     },
   })
 
   const page = await mainWindowOf(app)
+  const csp = await watchContentSecurityPolicy(page)
   await page.waitForLoadState('domcontentloaded')
 
   return {
@@ -177,10 +181,62 @@ export async function launchApp({
     dataDir,
     outputPath,
     saveDir,
+    /** Violazioni della CSP viste finora (testi della console). */
+    cspViolations: () => [...csp],
     async close({ keepData = false } = {}) {
       await app.close()
       if (!keepData && !userDataDir) rmSync(dataDir, { recursive: true, force: true })
+      assertNoCspViolations(csp)
     },
+  }
+}
+
+/** Messaggi con cui Chromium segnala in console una risorsa bloccata dalla CSP. */
+const CSP_MESSAGE = /Content Security Policy|Refused to (load|execute|connect|compile|instantiate|create|apply|evaluate|frame)|securitypolicyviolation/i
+
+/**
+ * Raccoglie le violazioni della Content-Security-Policy della finestra.
+ *
+ * Due fonti: la console (Chromium vi scrive ogni blocco, anche quelli del
+ * worker di pdf.js, e Playwright conserva i messaggi arrivati prima che il
+ * test prendesse la pagina) e l'evento `securitypolicyviolation` del
+ * documento, riportato in console da un ascoltatore installato a ogni
+ * caricamento. Ogni test che chiude la sessione con `close()` fallisce se la
+ * politica ha bloccato qualcosa: una CSP troppo stretta rompe funzioni in
+ * silenzio, una troppo larga si allarga solo con un motivo (V.3).
+ *
+ * @param {import('@playwright/test').Page} page
+ * @returns {Promise<Set<string>>}
+ */
+export async function watchContentSecurityPolicy(page) {
+  const seen = new Set()
+  const collect = (message) => {
+    const text = message.text()
+    if (CSP_MESSAGE.test(text)) seen.add(text)
+  }
+  page.on('console', collect)
+  for (const message of await page.consoleMessages().catch(() => [])) collect(message)
+
+  const listen = () =>
+    page
+      .evaluate(() => {
+        if (globalThis.__pdfixCspWatch) return
+        globalThis.__pdfixCspWatch = true
+        document.addEventListener('securitypolicyviolation', (event) => {
+          console.error(`securitypolicyviolation: ${event.violatedDirective} ${event.blockedURI} (${event.sourceFile}:${event.lineNumber})`)
+        })
+      })
+      .catch(() => {})
+  page.on('load', listen)
+  await listen()
+  return seen
+}
+
+/** @param {Iterable<string>} violations */
+export function assertNoCspViolations(violations) {
+  const list = [...violations]
+  if (list.length > 0) {
+    throw new Error(`violazioni della Content-Security-Policy:\n  ${list.join('\n  ')}`)
   }
 }
 

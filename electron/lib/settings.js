@@ -41,15 +41,9 @@ export function createSettingsStore({ filePath }) {
   }
 
   return {
-    filePath,
-
     /** Copia delle preferenze correnti. */
     all() {
       return structuredClone(current)
-    },
-
-    get(key) {
-      return structuredClone(current)[key]
     },
 
     /** Applica un insieme parziale di modifiche, normalizzandolo. */
@@ -57,9 +51,17 @@ export function createSettingsStore({ filePath }) {
       return commit(normalizeSettings({ ...current, ...patch }))
     },
 
-    /** Riporta tutte le preferenze ai valori predefiniti. */
+    /**
+     * Riporta tutte le preferenze ai valori predefiniti. Lo stato dell'invito
+     * resta: non è una preferenza, e azzerarlo farebbe tornare o sparire l'invito.
+     */
     reset() {
-      return commit(defaultSettings())
+      return commit({ ...defaultSettings(), donationAppeal: current.donationAppeal })
+    },
+
+    /** Aggiorna lo stato interno dell'invito mensile, solo dal main. */
+    updateDonationAppeal(update) {
+      return commit(normalizeSettings({ ...current, donationAppeal: update(structuredClone(current.donationAppeal)) }))
     },
 
     /** Limite di memoria realmente applicato al processo di elaborazione. */

@@ -32,8 +32,9 @@
  * @property {string} description       testo esteso mostrato nelle preferenze
  * @property {number} minFiles          numero minimo di file richiesti
  * @property {number|null} maxFiles     massimo, `null` se illimitato
- * @property {boolean} supportsPdfA     l'operazione può produrre PDF/A
- * @property {boolean} forcesPdfA       l'operazione produce sempre PDF/A
+ * @property {boolean} supportsPdfA     l'operazione può produrre PDF/A: solo allora il
+ *                                      motore le inoltra la scelta `pdfa` della richiesta
+ * @property {boolean} forcesPdfA       l'operazione produce sempre PDF/A (implica `supportsPdfA`)
  * @property {string} [defaultFileName] nome proposto nella finestra di salvataggio
  * @property {string[]} [inputExtensions] estensioni accettate (default: solo .pdf)
  * @property {'file'|'directory'} [outputMode] destinazione richiesta all'utente

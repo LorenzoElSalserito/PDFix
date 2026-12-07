@@ -30,9 +30,5 @@ export function useSettings() {
   const save = async (patch) => apply(await bridge.settings.set(patch))
   const reset = async () => apply(await bridge.settings.reset())
 
-  /** Attiva o disattiva una funzionalità opzionale. */
-  const setFeature = async (name, enabled) =>
-    save({ features: { ...(values.value?.features ?? {}), [name]: enabled } })
-
-  return { values, fields, sections, features, effectiveMemoryLimitMb, load, save, reset, setFeature }
+  return { values, fields, sections, features, effectiveMemoryLimitMb, load, save, reset }
 }

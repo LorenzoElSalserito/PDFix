@@ -16,28 +16,15 @@
  *   node scripts/snap-finalize.js release/pdfix_v2.0.1_amd64.snap
  */
 
-import { spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { load } from 'js-yaml'
-import { isEntrypoint, pickArtifact } from './lib/release-meta.js'
+import { TARGET_SUFFIXES, currentArtifact, currentVersion, isEntrypoint, pickArtifact } from './lib/release-meta.js'
+import { hasCommand, sh } from './lib/system.js'
 
 /** Compressione richiesta da snapd per le immagini squashfs. */
 const COMPRESSION = 'xz'
-
-function sh(command, args, options = {}) {
-  const result = spawnSync(command, args, { encoding: 'utf8', ...options })
-  if (result.error) throw result.error
-  if (result.status !== 0) {
-    throw new Error(`${command} ${args.join(' ')} → exit ${result.status}\n${result.stderr || result.stdout}`)
-  }
-  return result.stdout
-}
-
-function has(command) {
-  return spawnSync('command', ['-v', command], { shell: true, encoding: 'utf8' }).status === 0
-}
 
 /** Il template non estratto lasciato nell'immagine da electron-builder. */
 export function findTemplateArchive(rootDir) {
@@ -124,7 +111,7 @@ export function inspectSnapTree(rootDir, expected = {}) {
 function finalize(snapPath) {
   if (!existsSync(snapPath)) throw new Error(`Pacchetto inesistente: ${snapPath}`)
   for (const tool of ['unsquashfs', 'mksquashfs']) {
-    if (!has(tool)) throw new Error(`${tool} non trovato: installa squashfs-tools.`)
+    if (!hasCommand(tool)) throw new Error(`${tool} non trovato: installa squashfs-tools.`)
   }
 
   const workDir = mkdtempSync(path.join(tmpdir(), 'pdfix-snap-'))
@@ -140,7 +127,7 @@ function finalize(snapPath) {
       console.log(`Template del runtime estratto (${path.basename(template)}).`)
     }
 
-    const version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
+    const version = currentVersion()
     const problems = inspectSnapTree(rootDir, { version })
     if (problems.length > 0) {
       throw new Error(`immagine snap non valida:\n  - ${problems.join('\n  - ')}`)
@@ -177,24 +164,12 @@ function finalize(snapPath) {
  * @returns {string|null}
  */
 export function pickSnap(names, version) {
-  return pickArtifact(names, '.snap', version)
-}
-
-function resolveTarget() {
-  const argument = process.argv[2]
-  if (argument) return path.resolve(argument)
-  const version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
-  const releaseDir = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', 'release')
-  const candidate = existsSync(releaseDir) ? pickSnap(readdirSync(releaseDir), version) : null
-  if (!candidate) {
-    throw new Error(`nessuno snap della versione ${version} in release/: esegui prima \`npm run dist:linux\`.`)
-  }
-  return path.join(releaseDir, candidate)
+  return pickArtifact(names, TARGET_SUFFIXES.snap, version)
 }
 
 if (isEntrypoint(import.meta.url)) {
   try {
-    finalize(resolveTarget())
+    finalize(process.argv[2] ? path.resolve(process.argv[2]) : currentArtifact(TARGET_SUFFIXES.snap))
   } catch (error) {
     console.error(`snap-finalize: ${error.message}`)
     process.exit(1)

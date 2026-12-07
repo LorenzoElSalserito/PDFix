@@ -1,11 +1,12 @@
 name: Release
 
-# Costruisce i pacchetti per Windows, macOS e Linux, li verifica e — quando il
-# riferimento e' un tag — pubblica la release su GitHub.
+# Costruisce i pacchetti per Linux, Windows e macOS, li certifica sugli
+# artefatti finali e — quando il riferimento e' un tag — pubblica la release
+# su GitHub. E' la fonte di verita' per Windows e macOS (docs/WORKFLOW.md §2.8).
 #
 # La versione non viene mai incrementata qui: arriva dal commit
-# (BUILD_DEF §3.5). Per rilasciare: `npm run dist` in locale, commit del bump,
-# poi `git tag vX.Y.Z && git push --tags`.
+# (docs/WORKFLOW.md §2.1 e §2.10). Il bump si fa in locale e solo su
+# richiesta esplicita (`npm run version:bump`), poi commit e tag `vX.Y.Z`.
 
 on:
   workflow_dispatch:
@@ -21,6 +22,8 @@ permissions:
   contents: read
 
 env:
+  # Gli script `package:*` non bumpano; questa variabile protegge anche da un
+  # `dist:bump*` lanciato qui per errore.
   PDFIX_NO_BUMP: '1'
   # Nessun certificato in CI: gli artefatti non vengono firmati.
   CSC_IDENTITY_AUTO_DISCOVERY: 'false'
@@ -60,13 +63,13 @@ jobs:
         run: npm run test:core
 
       - name: Test end-to-end
-        run: xvfb-run --auto-servernum npm run test:e2e
+        run: npm run test:e2e  # su Linux scripts/run-e2e.js si avvolge da solo in xvfb-run
 
   package:
     name: Pacchetti ${{ matrix.label }}
     needs: validate
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -74,15 +77,12 @@ jobs:
           - os: ubuntu-latest
             label: Linux
             artifact: linux
-            dist_script: dist:linux
           - os: windows-latest
             label: Windows
             artifact: windows
-            dist_script: dist:win
           - os: macos-latest
             label: macOS
             artifact: macos
-            dist_script: dist:mac
 
     steps:
       - uses: actions/checkout@v4
@@ -92,55 +92,74 @@ jobs:
           node-version: '20'
           cache: npm
 
-      # `fakeroot` e `dpkg-dev` servono a ricostruire il .deb conforme,
-      # `squashfs-tools` a riparare e verificare lo snap, `lintian` ai controlli
-      # informativi sul pacchetto finito.
-      - name: Strumenti di packaging Debian e Snap
+      # `fakeroot` e `dpkg-dev` ricostruiscono il .deb conforme, `rpm` e `cpio`
+      # costruiscono e aprono il .rpm, `squashfs-tools` ripara e apre lo snap,
+      # `lintian` da' i controlli informativi, `xvfb` il display delle suite e2e,
+      # `bubblewrap` la sandbox in cui girano i collaudi sui pacchetti.
+      - name: Strumenti di packaging e certificazione (Linux)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install --no-install-recommends -y fakeroot dpkg-dev lintian squashfs-tools xvfb
+          sudo apt-get install --no-install-recommends -y fakeroot dpkg-dev lintian rpm cpio squashfs-tools xvfb bubblewrap
+
+      # Ubuntu 24.04 limita i namespace utente non privilegiati tramite
+      # AppArmor: senza questo bwrap non crea la sandbox, e con
+      # PDFIX_REQUIRE_BWRAP=1 la certificazione si fermerebbe.
+      - name: Namespace utente per bwrap (Linux)
+        if: runner.os == 'Linux'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
       - run: npm ci
 
-      - name: Costruisci i pacchetti
-        run: npm run ${{ matrix.dist_script }}
+      # Un solo comando, lo stesso che si lancia in locale: build, verifica dei
+      # formati, certificazione di .deb, .rpm e snap, runtime inclusi dopo la
+      # rilocazione con PATH disattivato in bwrap, suite e2e isolata sul payload
+      # di ogni formato, versione invariata.
+      - name: Build Linux certificata
+        if: runner.os == 'Linux'
+        env:
+          PDFIX_REQUIRE_BWRAP: '1'
+        run: npm run package:linux
+
+      - name: Impronta dei file della versione
+        if: runner.os != 'Linux'
+        run: node scripts/version-guard.js snapshot "${{ runner.temp }}/version-snapshot.json"
+
+      - name: Costruisci i pacchetti Windows (installer NSIS e portabile)
+        if: runner.os == 'Windows'
+        run: npm run package:win
+
+      - name: Costruisci i pacchetti macOS (dmg e zip, x64 e arm64)
+        if: runner.os == 'macOS'
+        run: npm run package:mac
 
       # Un target puo' fallire senza fermare electron-builder: il DMG di macOS
       # dipende da hdiutil e dalla firma, e una release/ incompleta si
       # scoprirebbe solo alla pubblicazione. Qui si scopre subito.
       - name: Verifica che ogni formato dichiarato sia stato prodotto
+        if: runner.os != 'Linux'
         run: npm run verify:artifacts
 
-      - name: Certifica il pacchetto Debian
-        if: runner.os == 'Linux'
-        run: npm run verify:deb
-
-      - name: Verifica l'immagine Snap
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          for snap in release/*.snap; do
-            node scripts/snap-finalize.js "$snap"
-          done
-
-      - name: Test end-to-end sull'applicazione impacchettata (Linux)
-        if: runner.os == 'Linux'
-        run: xvfb-run --auto-servernum npm run test:e2e:packaged
-
-      # Gli artefatti Linux vengono provati per davvero: il payload dello snap e
-      # quello dell'AppImage sono estratti e la suite gira su quei binari.
-      - name: Test end-to-end sul payload dello Snap
-        if: runner.os == 'Linux'
-        run: xvfb-run --auto-servernum npm run test:e2e:snap
-
-      - name: Test end-to-end sul payload dell'AppImage
-        if: runner.os == 'Linux'
-        run: xvfb-run --auto-servernum npm run test:e2e:appimage
-
-      - name: Test end-to-end sull'applicazione impacchettata
+      # Windows: l'installer si installa in silenzio in una cartella temporanea
+      # e si disinstalla, il portabile si avvia da una copia rilocata. macOS:
+      # la .app si copia da ogni .dmg e da ogni .zip (l'Intel tramite Rosetta).
+      # In entrambi i casi il motore impacchettato produce un PDF/A con il PATH
+      # dell'host disattivato.
+      - name: Runtime inclusi dopo la rilocazione
         if: runner.os != 'Linux'
-        run: npm run test:e2e:packaged
+        run: npm run smoke:packaged
+
+      - name: Test end-to-end sull'applicazione installata dall'installer NSIS
+        if: runner.os == 'Windows'
+        run: npm run test:e2e:nsis -- --isolated
+
+      - name: Test end-to-end sulla .app estratta dal .dmg
+        if: runner.os == 'macOS'
+        run: npm run test:e2e:dmg -- --isolated
+
+      - name: La build non ha cambiato la versione
+        if: runner.os != 'Linux'
+        run: node scripts/version-guard.js check "${{ runner.temp }}/version-snapshot.json"
 
       - name: Raccogli le tracce dei test falliti
         if: failure()
@@ -161,6 +180,7 @@ jobs:
           if-no-files-found: error
           path: |
             release/*.deb
+            release/*.rpm
             release/*.AppImage
             release/*.snap
             release/*.exe

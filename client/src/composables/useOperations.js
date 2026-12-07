@@ -8,6 +8,7 @@
 
 import { ref } from 'vue'
 import { useBridge } from './useBridge.js'
+import { translate } from './useI18n.js'
 
 /** Estensioni accettate quando il descrittore non dichiara nulla. */
 const DEFAULT_EXTENSIONS = ['.pdf']
@@ -36,17 +37,17 @@ export function isRunnable(operation, documents) {
   return acceptsAll(operation, list)
 }
 
-/** Motivo per cui l'operazione non è eseguibile, da mostrare come tooltip. */
-export function unavailableReason(operation, documents) {
+/** Motivo per cui l'operazione non è eseguibile, nella lingua dell'interfaccia. */
+export function unavailableReason(operation, documents, t = translate) {
   const list = Array.isArray(documents) ? documents : []
   if (list.length < operation.minFiles) {
-    return `Servono almeno ${operation.minFiles} file (ne hai ${list.length}).`
+    return t('actions.reason.minFiles', { min: operation.minFiles, count: list.length })
   }
   if (operation.maxFiles !== null && list.length > operation.maxFiles) {
-    return `Massimo ${operation.maxFiles} file per questa operazione (ne hai ${list.length}).`
+    return t('actions.reason.maxFiles', { max: operation.maxFiles, count: list.length })
   }
   if (!acceptsAll(operation, list)) {
-    return `Questa operazione accetta solo file ${acceptedExtensions(operation).join(', ')}.`
+    return t('actions.reason.extensions', { extensions: acceptedExtensions(operation).join(', ') })
   }
   return ''
 }

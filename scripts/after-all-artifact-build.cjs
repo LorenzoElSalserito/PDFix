@@ -1,8 +1,9 @@
 /**
  * Hook `afterAllArtifactBuild` di electron-builder.
  *
- * Rende conformi i pacchetti Debian appena prodotti e cancella il marker di
- * release sospesa: da qui in poi la versione è stata effettivamente pubblicata.
+ * Rende conformi i pacchetti Debian appena prodotti, ripara lo snap e cancella
+ * il marker di release sospesa: la versione ha prodotto i suoi artefatti, il
+ * prossimo bump passa al numero successivo.
  *
  * È CommonJS deliberatamente: electron-builder carica gli hook con `require`,
  * e questo file deve funzionare anche se il progetto è ESM.

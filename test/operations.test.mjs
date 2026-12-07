@@ -24,16 +24,15 @@ import { PDFArray, PDFDocument, PDFRawStream, decodePDFRawStream } from '@cantoo
 
 import { runRequest } from '../core/engine.js'
 import { complementOf, formatPageLabel, parsePageSelection, splitGroups } from '../core/pdf/pages.js'
-import { normalizeAngle } from '../core/operations/rotate.js'
 import { partName } from '../core/operations/split.js'
 import { parseKeywords } from '../core/operations/metadata.js'
 import { assertPrintable, centeredOrigin } from '../core/operations/watermark.js'
-import { labelPosition } from '../core/operations/numbering.js'
-import { A4, detectImageFormat, fitInside } from '../core/operations/images.js'
+import { labelPosition } from '../core/pdf/text.js'
+import { detectImageFormat, fitInside } from '../core/pdf/images.js'
 import { targetSize } from '../core/operations/resize.js'
 import { croppedBox } from '../core/operations/crop.js'
 import { stampPosition } from '../core/operations/stamp.js'
-import { drawRect, pageRotation } from '../core/operations/signature.js'
+import { drawRect } from '../core/operations/signature.js'
 import { assertLabelPart, formatBates } from '../core/operations/bates.js'
 import { describeField, fieldParam } from '../core/pdf/forms.js'
 import { mimeTypeOf, relationshipOf } from '../core/operations/attach.js'
@@ -49,7 +48,7 @@ import forge from 'node-forge'
 import { createHash } from 'node:crypto'
 import { loadDocument } from '../core/pdf/document.js'
 import { inspectRequest } from '../core/engine.js'
-import { PAGE_SIZES, PT_PER_MM } from '../core/pdf/layout.js'
+import { PAGE_SIZES, PT_PER_MM, quarterTurn } from '../core/pdf/layout.js'
 
 const fixtures = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures')
 const sample1 = path.join(fixtures, 'sample1.pdf')
@@ -107,8 +106,6 @@ test('la divisione raggruppa le pagine secondo il criterio scelto', () => {
 })
 
 test('le funzioni di supporto delle operazioni si comportano come dichiarato', () => {
-  assert.equal(normalizeAngle(450), 90)
-  assert.equal(normalizeAngle(-90), 270)
   assert.equal(partName('documento', 0, 12), 'documento-01.pdf')
   assert.equal(partName('documento', 9, 12), 'documento-10.pdf')
   assert.deepEqual(parseKeywords(' a , b ,, c '), ['a', 'b', 'c'])
@@ -307,8 +304,8 @@ test('images impagina su A4 rispettando le proporzioni', async () => {
 
     const document = await PDFDocument.load(readFileSync(output), { updateMetadata: false })
     const size = document.getPage(0).getSize()
-    assert.equal(Math.round(size.width), Math.round(A4.width))
-    assert.equal(Math.round(size.height), Math.round(A4.height))
+    assert.equal(Math.round(size.width), Math.round(PAGE_SIZES.a4.width))
+    assert.equal(Math.round(size.height), Math.round(PAGE_SIZES.a4.height))
   } finally {
     space.cleanup()
   }
@@ -726,7 +723,7 @@ test('l etichetta Bates ha sempre la stessa larghezza', () => {
   assert.equal(formatBates({ prefix: 'ACME-', number: 42, digits: 6 }), 'ACME-000042')
   assert.equal(formatBates({ number: 7, digits: 3, suffix: '/A' }), '007/A')
   assert.equal(formatBates({ number: 1234, digits: 2 }), '1234', 'un numero più lungo non viene troncato')
-  assert.throws(() => assertLabelPart('Ω', 'Prefisso'), /caratteri latini/)
+  assert.throws(() => assertLabelPart('Ω', 'prefix'), /«Prefisso» accetta solo caratteri latini/)
 })
 
 test('«filigrana con immagine» sovrappone il logo alle pagine scelte', async () => {
@@ -1085,7 +1082,7 @@ test('l elenco dei segnalibri accetta una riga per voce', () => {
 
 test('un elenco malformato viene rifiutato con il motivo', () => {
   assert.throws(() => parseOutlineSpec('Introduzione', 5), /Riga non valida/)
-  assert.throws(() => parseOutlineSpec('9: Fuori', 5), /il documento ne ha 5/)
+  assert.throws(() => parseOutlineSpec('9: Fuori', 5), /Pagina 9 inesistente: il documento ha 5 pagine/)
   assert.throws(() => parseOutlineSpec('2:   ', 5), /Manca il titolo/)
   assert.throws(() => parseOutlineSpec('   ', 5), /almeno un segnalibro/)
 })
@@ -1392,11 +1389,14 @@ function verificaFirma(filePath) {
 
   const contents = /\/Contents\s*<([0-9A-Fa-f]+)>/.exec(text)
   assert.ok(contents, 'lo spazio della firma esiste')
-  const hex = contents[1].replace(/(00)+$/, '')
-  assert.ok(hex.length > 0, 'lo spazio riservato è stato riempito')
+  const placeholder = Buffer.from(contents[1], 'hex')
+  assert.ok(placeholder.some((byte) => byte !== 0), 'lo spazio riservato è stato riempito')
 
+  // La struttura DER dichiara la propria lunghezza: si legge quella e si
+  // ignorano gli zeri di riempimento. Togliere gli zeri finali dall'esadecimale
+  // tronca la firma circa una volta su 256, quando il valore RSA finisce per 0x00.
   const message = forge.pkcs7.messageFromAsn1(
-    forge.asn1.fromDer(Buffer.from(hex, 'hex').toString('binary')),
+    forge.asn1.fromDer(placeholder.toString('binary'), { parseAllBytes: false }),
   )
   const commonName = message.certificates[0].subject.getField('CN').value
 
@@ -1416,20 +1416,34 @@ function verificaFirma(filePath) {
   }
 }
 
+test('la verifica legge una firma che finisce per 0x00 anche dentro lo spazio riempito di zeri', () => {
+  // Il caso che rendeva instabile il test della firma: l'ultimo byte utile vale 0x00.
+  const der = forge.asn1
+    .toDer(forge.asn1.create(forge.asn1.Class.UNIVERSAL, forge.asn1.Type.OCTETSTRING, false, 'firma\x00'))
+    .getBytes()
+  const riempito = Buffer.concat([Buffer.from(der, 'binary'), Buffer.alloc(32)])
+
+  const letto = forge.asn1.fromDer(riempito.toString('binary'), { parseAllBytes: false })
+  assert.equal(letto.value, 'firma\x00')
+
+  const troncato = Buffer.from(riempito.toString('hex').replace(/(00)+$/, ''), 'hex')
+  assert.throws(() => forge.asn1.fromDer(troncato.toString('binary')), /Too few bytes/)
+})
+
 test('i messaggi della firma spiegano il problema in italiano', () => {
-  assert.match(
-    describeSigningError(new Error('PKCS#12 MAC could not be verified. Invalid password?')),
-    /Password del certificato errata/,
-  )
-  assert.match(
-    describeSigningError(new Error('Cannot read p12: invalid ASN.1')),
-    /non è un certificato PKCS#12 valido/,
-  )
-  assert.match(
-    describeSigningError(new Error('Signature exceeds placeholder')),
-    /non entra nello spazio riservato/,
-  )
-  assert.match(describeSigningError(new Error('altro guasto')), /Firma non riuscita: altro guasto/)
+  const password = describeSigningError(new Error('PKCS#12 MAC could not be verified. Invalid password?'))
+  assert.equal(password.code, 'sign.wrongPassword')
+  assert.match(password.message, /Password del certificato errata/)
+  const certificato = describeSigningError(new Error('Cannot read p12: invalid ASN.1'))
+  assert.equal(certificato.code, 'sign.invalidCertificate')
+  assert.match(certificato.message, /non è un certificato PKCS#12 valido/)
+  const spazio = describeSigningError(new Error('Signature exceeds placeholder'))
+  assert.equal(spazio.code, 'sign.tooLarge')
+  assert.match(spazio.message, /non entra nello spazio riservato/)
+  const altro = describeSigningError(new Error('altro guasto'))
+  assert.equal(altro.code, 'sign.failed')
+  assert.deepEqual(altro.params, { detail: 'altro guasto' })
+  assert.match(altro.message, /Firma non riuscita: altro guasto/)
 })
 
 test('«firma digitalmente» produce un documento firmato e verificabile', async () => {
@@ -1584,11 +1598,12 @@ test('drawRect segue la pagina ruotata invece di coricare la firma', () => {
 })
 
 test('una rotazione fuori standard viene ricondotta al quarto di giro', () => {
-  assert.equal(pageRotation(0), 0)
-  assert.equal(pageRotation(90), 90)
-  assert.equal(pageRotation(-90), 270)
-  assert.equal(pageRotation(450), 90)
-  assert.equal(pageRotation(undefined), 0)
+  assert.equal(quarterTurn(0), 0)
+  assert.equal(quarterTurn(90), 90)
+  assert.equal(quarterTurn(-90), 270)
+  assert.equal(quarterTurn(450), 90)
+  assert.equal(quarterTurn(100), 90)
+  assert.equal(quarterTurn(undefined), 0)
 })
 
 test('«firma su foglio» applica l immagine nel punto scelto della pagina scelta', async () => {
@@ -1692,4 +1707,200 @@ test('un piazzamento fuori dai bordi viene riportato dentro, non rifiutato', asy
   } finally {
     space.cleanup()
   }
+})
+
+// ------------------------------------------- rilettura dei file prodotti ---
+
+/** Testo come pdf-lib lo scrive con un font standard: esadecimale WinAnsi. */
+const hexOf = (text) => `<${Buffer.from(text, 'latin1').toString('hex').toUpperCase()}>`
+
+test('numbering scrive davvero il numero di ogni pagina nel suo flusso', async () => {
+  const space = workspace()
+  try {
+    const source = await buildSource(space, 3)
+    const output = space.out('numerato.pdf')
+    const result = await runRequest({
+      operation: 'numbering',
+      files: [source.output],
+      output,
+      params: { position: 'alto-destra', format: 'n-di-tot', start: 5, size: 10 },
+    })
+    assert.equal(result.ok, true, result.error)
+    const total = source.pages + 4
+    for (let index = 0; index < source.pages; index++) {
+      const { text } = await pageContent(output, index)
+      assert.ok(text.includes(hexOf(`${5 + index} / ${total}`)), `pagina ${index + 1} numerata`)
+    }
+  } finally {
+    space.cleanup()
+  }
+})
+
+test('watermark scrive il testo con la trasparenza chiesta', async () => {
+  const space = workspace()
+  try {
+    const source = await buildSource(space, 2)
+    const output = space.out('filigrana.pdf')
+    const result = await runRequest({
+      operation: 'watermark',
+      files: [source.output],
+      output,
+      params: { text: 'BOZZA', size: 40, opacity: 25, angle: 30 },
+    })
+    assert.equal(result.ok, true, result.error)
+    for (let index = 0; index < source.pages; index++) {
+      const { text } = await pageContent(output, index)
+      assert.ok(text.includes(hexOf('BOZZA')), `filigrana sulla pagina ${index + 1}`)
+    }
+    assert.match(readFileSync(output, 'latin1'), /\/ca 0\.25/, 'opacità 25% nello stato grafico')
+
+    const latino = await runRequest({
+      operation: 'watermark',
+      files: [source.output],
+      output: space.out('x.pdf'),
+      params: { text: 'Ωmega', size: 40, opacity: 25, angle: 30 },
+    })
+    assert.equal(latino.code, 'watermark.notLatin')
+  } finally {
+    space.cleanup()
+  }
+})
+
+test('la numerazione Bates scrive l etichetta e rifiuta un prefisso non latino', async () => {
+  const space = workspace()
+  try {
+    const dir = space.out('bates')
+    mkdirSync(dir)
+    const result = await runRequest({
+      operation: 'bates',
+      files: [sample1],
+      outputDir: dir,
+      params: { prefix: 'ACME-', digits: 4, start: 7 },
+    })
+    assert.equal(result.ok, true, result.error)
+    const { text } = await pageContent(result.outputs[0], 0)
+    assert.ok(text.includes(hexOf('ACME-0007')))
+
+    const rifiutato = await runRequest({
+      operation: 'bates',
+      files: [sample1],
+      outputDir: dir,
+      params: { prefix: 'Ω-' },
+    })
+    assert.equal(rifiutato.code, 'param.notLatin')
+    assert.equal(rifiutato.params.param, 'prefix')
+    assert.match(rifiutato.error, /«Prefisso» accetta solo caratteri latini/)
+  } finally {
+    space.cleanup()
+  }
+})
+
+// ----------------------------------------------------- casi d'errore -------
+
+test('extract e split spiegano una selezione impossibile con un codice', async () => {
+  const space = workspace()
+  try {
+    const source = await buildSource(space, 2)
+    const fuori = await runRequest({
+      operation: 'extract',
+      files: [source.output],
+      output: space.out('x.pdf'),
+      params: { pages: '99' },
+    })
+    assert.equal(fuori.code, 'pages.outOfRange')
+    assert.deepEqual(fuori.params, { page: 99, count: source.pages })
+    assert.match(fuori.error, /Pagina 99 inesistente/)
+
+    const malformata = await runRequest({
+      operation: 'extract',
+      files: [source.output],
+      output: space.out('x.pdf'),
+      params: { pages: 'a-b' },
+    })
+    assert.equal(malformata.code, 'pages.invalid')
+
+    const dir = space.out('parti')
+    mkdirSync(dir)
+    const senzaIntervalli = await runRequest({
+      operation: 'split',
+      files: [source.output],
+      outputDir: dir,
+      params: { mode: 'intervalli', ranges: '' },
+    })
+    assert.equal(senzaIntervalli.code, 'pages.rangesMissing')
+    assert.deepEqual(readdirSync(dir), [], 'nessun file scritto')
+  } finally {
+    space.cleanup()
+  }
+})
+
+test('un immagine finta viene riconosciuta dai byte, non dall estensione', async () => {
+  const space = workspace()
+  try {
+    const finta = space.out('finta.jpg')
+    writeFileSync(finta, readFileSync(sample1))
+    const images = await runRequest({ operation: 'images', files: [finta], output: space.out('x.pdf') })
+    assert.equal(images.code, 'image.unrecognized')
+    assert.deepEqual(images.params, { file: 'finta.jpg' })
+
+    const source = await buildSource(space, 2)
+    const stamp = await runRequest({
+      operation: 'stamp',
+      files: [source.output],
+      output: space.out('y.pdf'),
+      params: { image: finta },
+    })
+    assert.equal(stamp.code, 'image.notPngOrJpg')
+    assert.equal(existsSync(space.out('y.pdf')), false)
+  } finally {
+    space.cleanup()
+  }
+})
+
+test('«blocca il modulo» su un documento senza campi lo dice', async () => {
+  const space = workspace()
+  try {
+    const result = await runRequest({ operation: 'formflatten', files: [sample1], output: space.out('x.pdf') })
+    assert.equal(result.code, 'form.noFields')
+  } finally {
+    space.cleanup()
+  }
+})
+
+test('«crea segnalibri» rifiuta un elenco malformato prima di scrivere', async () => {
+  const space = workspace()
+  try {
+    const source = await buildSource(space, 2)
+    const output = space.out('x.pdf')
+    const result = await runRequest({
+      operation: 'bookmarks',
+      files: [source.output],
+      output,
+      params: { voci: 'Introduzione senza pagina' },
+    })
+    assert.equal(result.code, 'bookmarks.invalidLine')
+    assert.equal(existsSync(output), false)
+  } finally {
+    space.cleanup()
+  }
+})
+
+test('«allega un file» verifica che l allegato sia leggibile', async () => {
+  const space = workspace()
+  try {
+    const result = await runRequest({
+      operation: 'attach',
+      files: [sample1],
+      output: space.out('x.pdf'),
+      params: { file: '/percorso/inesistente.xml' },
+    })
+    assert.equal(result.code, 'files.unreadable')
+    assert.deepEqual(result.params, { path: '/percorso/inesistente.xml' })
+  } finally {
+    space.cleanup()
+  }
+})
+
+test('un formato di destinazione sconosciuto viene rifiutato con un codice', async () => {
+  assert.throws(() => targetSize('sconosciuto', { width: 1, height: 1 }), { code: 'layout.unknownFormat' })
 })

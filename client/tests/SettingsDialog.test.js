@@ -89,3 +89,16 @@ describe('SettingsDialog', () => {
     expect(wrapper.get('[data-testid="diagnostics-heap"]').text()).toContain('2048 MB')
   })
 })
+
+describe('SettingsDialog: funzioni dell applicazione', () => {
+  it('il visualizzatore si spegne fra le funzionalità, con le etichette dei dizionari', async () => {
+    const features = [...SETTINGS_SNAPSHOT.features, { name: 'viewer', kind: 'app', label: 'Visualizzatore', description: 'x' }]
+    const values = { ...SETTINGS_SNAPSHOT.values, features: { ...SETTINGS_SNAPSHOT.values.features, viewer: true } }
+    const wrapper = mount(SettingsDialog, { props: { ...props, features, values } })
+    const toggle = wrapper.get('[data-testid="feature-viewer"]')
+    expect(toggle.element.closest('label').textContent).toContain('Visualizzatore')
+    await toggle.setValue(false)
+    await wrapper.get('[data-testid="settings-save"]').trigger('click')
+    expect(wrapper.emitted('save')[0][0].features.viewer).toBe(false)
+  })
+})

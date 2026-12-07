@@ -1,9 +1,12 @@
 /**
- * Regole temporali dell'avvio.
+ * Regole dell'avvio: durata, finestra e contenuto dello splash.
  *
  * Vivono in un modulo a parte, senza dipendenze da Electron, per poter essere
  * verificate senza avviare un'applicazione grafica.
  */
+
+import { splashBackground } from './appearance.js'
+import { resolveLanguage, translator } from './strings.js'
 
 /** Durata minima della schermata di avvio, in millisecondi. */
 export const SPLASH_DURATION_MS = 3000
@@ -36,9 +39,10 @@ export const SPLASH_SIZE = { width: 420, height: 260 }
  * @param {object} options
  * @param {{width: number, height: number}} options.workArea area utile dello schermo
  * @param {string|null} [options.icon] percorso dell'icona, se disponibile
+ * @param {boolean} [options.dark] tema scuro in vigore
  * @returns {object} opzioni pronte per `new BrowserWindow(...)`
  */
-export function splashWindowOptions({ workArea, icon = null }) {
+export function splashWindowOptions({ workArea, icon = null, dark = false }) {
   return {
     ...SPLASH_SIZE,
     x: Math.round((workArea.width - SPLASH_SIZE.width) / 2),
@@ -54,7 +58,7 @@ export function splashWindowOptions({ workArea, icon = null }) {
     skipTaskbar: true,
     alwaysOnTop: true,
     show: true,
-    backgroundColor: '#ffffff',
+    backgroundColor: splashBackground(dark),
     webPreferences: {
       // La pagina è statica: nessun preload, nessun accesso a Node.
       contextIsolation: true,
@@ -62,4 +66,18 @@ export function splashWindowOptions({ workArea, icon = null }) {
       sandbox: true,
     },
   }
+}
+
+/**
+ * Parametri della pagina dello splash.
+ *
+ * La pagina è statica e senza preload: tema, lingua e testo le arrivano
+ * nell'indirizzo, già risolti dal main secondo le preferenze.
+ *
+ * @param {{dark: boolean, language: string}} options
+ * @returns {{tema: string, lingua: string, stato: string}}
+ */
+export function splashPageQuery({ dark, language }) {
+  const lingua = resolveLanguage(language)
+  return { tema: dark ? 'scuro' : 'chiaro', lingua, stato: translator(lingua)('splash.loading') }
 }

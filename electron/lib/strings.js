@@ -1,10 +1,10 @@
 /**
  * Testi del processo principale.
  *
- * Sono pochi ma non traducibili dal renderer: titoli dei dialog nativi, voci di
- * menu su macOS, finestra «Informazioni». Il dizionario vive qui, quello
- * dell'interfaccia in `client/src/i18n`; la lingua è la stessa, letta dalle
- * preferenze.
+ * Sono pochi ma non traducibili dal renderer: titoli dei dialog nativi, voci
+ * del menu applicativo, splash, segnalazione di un problema. Il dizionario
+ * vive qui, quello dell'interfaccia in `client/src/i18n`; la lingua è la
+ * stessa, letta dalle preferenze.
  */
 
 /** Lingue supportate dall'applicazione. */
@@ -22,11 +22,6 @@ const DICTIONARY = {
     'dialog.file.title': 'Scegli un file',
     'dialog.file.filter': 'File accettati',
     'dialog.directory.title': 'Cartella di destinazione',
-    'about.title': 'Informazioni su PDFix',
-    'about.summary': 'Unione, modifica e conversione di PDF, interamente in locale.',
-    'about.privacy': 'Nessun file lascia il computer e nessun componente esterno è richiesto.',
-    'about.author': 'Sviluppato da Lorenzo De Marco — licenza AGPLv3',
-    'about.close': 'Chiudi',
     'menu.file': 'File',
     'menu.addFiles': 'Aggiungi documenti…',
     'menu.clear': 'Svuota elenco',
@@ -54,9 +49,14 @@ const DICTIONARY = {
     'menu.hideOthers': 'Nascondi altre',
     'menu.unhide': 'Mostra tutte',
     'menu.services': 'Servizi',
-    'bug.subject': '[BUG PDFIX] ',
+    'splash.loading': 'Avvio in corso…',
     'bug.body.intro': 'Descrivi il problema e come riprodurlo.',
     'bug.body.details': 'Dati tecnici (non modificare):',
+    'external.title': 'Aprire il collegamento?',
+    'external.message': 'Il documento rimanda a un indirizzo esterno. Controlla che sia quello che ti aspetti: il testo del collegamento può non corrispondere.',
+    'external.open': 'Apri nel browser',
+    'external.openMail': 'Apri nel programma di posta',
+    'external.cancel': 'Annulla',
   },
   en: {
     'dialog.open.title': 'Select documents or images',
@@ -69,11 +69,6 @@ const DICTIONARY = {
     'dialog.file.title': 'Choose a file',
     'dialog.file.filter': 'Accepted files',
     'dialog.directory.title': 'Destination folder',
-    'about.title': 'About PDFix',
-    'about.summary': 'Merge, edit and convert PDFs, entirely on your computer.',
-    'about.privacy': 'No file ever leaves your computer and nothing else needs installing.',
-    'about.author': 'Developed by Lorenzo De Marco — AGPLv3 licence',
-    'about.close': 'Close',
     'menu.file': 'File',
     'menu.addFiles': 'Add documents…',
     'menu.clear': 'Clear list',
@@ -101,9 +96,14 @@ const DICTIONARY = {
     'menu.hideOthers': 'Hide others',
     'menu.unhide': 'Show all',
     'menu.services': 'Services',
-    'bug.subject': '[BUG PDFIX] ',
+    'splash.loading': 'Starting…',
     'bug.body.intro': 'Describe the problem and how to reproduce it.',
     'bug.body.details': 'Technical details (please leave as is):',
+    'external.title': 'Open the link?',
+    'external.message': 'The document points to an external address. Check that it is the one you expect: the link text may not match.',
+    'external.open': 'Open in browser',
+    'external.openMail': 'Open in mail app',
+    'external.cancel': 'Cancel',
   },
 }
 

@@ -4,7 +4,7 @@
  */
 
 import { operationDescriptor } from '../catalog.js'
-import { createDocument, loadDocument, saveDocument } from '../pdf/document.js'
+import { documentFromPages, loadDocument, saveDocument } from '../pdf/document.js'
 import { parsePageSelection } from '../pdf/pages.js'
 
 export default {
@@ -14,12 +14,10 @@ export default {
     const source = await loadDocument(files[0])
     const indices = parsePageSelection(params.pages, source.getPageCount())
 
-    const target = await createDocument({ title: 'Pagine estratte' })
-    const pages = await target.copyPages(source, indices)
-    for (const page of pages) target.addPage(page)
-    onProgress?.({ index: 0, total: 1, file: files[0], pages: pages.length })
+    const target = await documentFromPages(source, indices, { title: 'Pagine estratte' })
+    onProgress?.({ index: 0, total: 1, file: files[0], pages: indices.length })
 
     const bytes = await saveDocument(target, output)
-    return { output, pages: pages.length, bytes, pdfa: false, sources: 1 }
+    return { output, pages: indices.length, bytes, pdfa: false, sources: 1 }
   },
 }

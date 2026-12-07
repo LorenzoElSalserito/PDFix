@@ -1,10 +1,6 @@
 <template>
   <div class="space-y-2" data-testid="signature-placer">
-    <p
-      v-if="!imagePath"
-      data-testid="signature-needs-image"
-      class="text-sm text-gray-500 dark:text-slate-400"
-    >
+    <p v-if="!imagePath" data-testid="signature-needs-image" class="text-sm text-ink-muted">
       {{ t('placer.chooseImage') }}
     </p>
 
@@ -14,36 +10,44 @@
           <button
             type="button"
             data-testid="signature-page-previous"
-            class="px-2 py-1 text-xs rounded-lg border border-gray-300 dark:border-slate-600 text-gray-700 dark:text-slate-200 disabled:opacity-40 hover:bg-gray-50 dark:hover:bg-slate-800"
+            class="btn-secondary h-8 w-8 p-0"
             :disabled="page <= 1"
+            :title="t('placer.previous')"
+            :aria-label="t('placer.previous')"
             @click="goToPage(page - 1)"
           >
-            ‹
+            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" />
+            </svg>
           </button>
-          <span data-testid="signature-page-label" class="text-xs text-gray-600 dark:text-slate-300 tabular-nums">
-            {{ t('placer.page') }} {{ page }} {{ t('placer.of') }} {{ pageCount }}
+          <span data-testid="signature-page-label" class="px-1 text-xs text-ink-muted tabular-nums" aria-live="polite">
+            {{ t('placer.pageOf', { page, count: pageCount }) }}
           </span>
           <button
             type="button"
             data-testid="signature-page-next"
-            class="px-2 py-1 text-xs rounded-lg border border-gray-300 dark:border-slate-600 text-gray-700 dark:text-slate-200 disabled:opacity-40 hover:bg-gray-50 dark:hover:bg-slate-800"
+            class="btn-secondary h-8 w-8 p-0"
             :disabled="page >= pageCount"
+            :title="t('placer.next')"
+            :aria-label="t('placer.next')"
             @click="goToPage(page + 1)"
           >
-            ›
+            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
+            </svg>
           </button>
         </div>
-        <span data-testid="signature-size" class="text-xs text-gray-400 dark:text-slate-500 tabular-nums">
+        <span data-testid="signature-size" class="text-xs text-ink-muted tabular-nums">
           {{ Math.round(modelValue.width * 100) }}%
         </span>
       </div>
 
-      <!-- Il foglio. L'immagine della pagina, quando c'è, e sopra la firma. -->
+      <!-- Il foglio resta bianco in entrambi i temi: è la carta. -->
       <div
         ref="stage"
         data-testid="signature-stage"
-        class="relative mx-auto select-none overflow-hidden rounded-lg border border-gray-300 dark:border-slate-600 bg-white"
-        :style="{ aspectRatio: `${pageAspect}`, height: '46vh', width: 'auto', maxWidth: '100%' }"
+        class="relative mx-auto h-sheet w-auto max-w-full select-none overflow-hidden rounded-control border border-line-strong bg-white"
+        :style="{ aspectRatio: `${pageAspect}` }"
       >
         <img
           v-if="pageImage"
@@ -56,7 +60,7 @@
         <p
           v-else
           data-testid="signature-page-fallback"
-          class="absolute inset-0 flex items-center justify-center px-4 text-center text-xs text-gray-400 dark:text-slate-500"
+          class="absolute inset-0 flex items-center justify-center px-4 text-center text-xs text-slate-600"
         >
           {{ loading ? t('placer.loading') : previewError }}
         </p>
@@ -66,20 +70,26 @@
           tabindex="0"
           role="application"
           :aria-label="t('placer.hint')"
-          class="absolute cursor-move rounded border border-blue-500/70 bg-blue-500/5 focus:outline-none focus:ring-2 focus:ring-blue-500"
+          class="absolute cursor-move rounded border border-accent-line/70 bg-accent-line/5 focus-visible:-outline-offset-2"
           :style="overlayStyle"
           @pointerdown="startDrag"
-          @keydown="nudge"
+          @keydown="onKeydown"
         >
           <img :src="signatureUrl" alt="" class="pointer-events-none h-full w-full object-fill" draggable="false" />
+          <!-- Area di presa di 24 px attorno a un punto di 12: abbastanza grande
+               da prendere, abbastanza piccola da non coprire la firma. -->
           <span
             data-testid="signature-resize"
-            class="absolute -bottom-1.5 -right-1.5 h-3 w-3 cursor-se-resize rounded-full border border-white bg-blue-600"
+            class="absolute -bottom-3 -right-3 flex h-6 w-6 cursor-se-resize items-center justify-center"
+            aria-hidden="true"
             @pointerdown.stop="startResize"
-          ></span>
+          >
+            <span class="h-3 w-3 rounded-full border-2 border-white bg-accent shadow-raised"></span>
+          </span>
         </div>
       </div>
 
+      <p data-testid="signature-announcer" class="sr-only" aria-live="polite">{{ announcement }}</p>
     </template>
   </div>
 </template>
@@ -89,6 +99,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useBridge } from '../composables/useBridge.js'
 import { useI18n } from '../composables/useI18n.js'
 import { imageRatio, openDocument } from '../lib/preview.js'
+import { engineErrorMessage, isFailure } from '../lib/errors.js'
 
 const props = defineProps({
   // { page, x, y, width }: frazioni della pagina, origine in alto a sinistra.
@@ -155,11 +166,7 @@ function update(patch) {
   next.x = clamp(next.x, 0, 1 - next.width)
   next.y = clamp(next.y, 0, Math.max(0, 1 - heightOf(next)))
   emit('update:modelValue', next)
-}
-
-/** Sposta la firma restando dentro il foglio. */
-function moveTo(x, y) {
-  update({ x, y })
+  return next
 }
 
 function goToPage(number) {
@@ -180,10 +187,10 @@ function startDrag(event) {
   event.currentTarget.focus?.()
 
   const onMove = (move) => {
-    moveTo(
-      origin.x + (move.clientX - origin.pointerX) / rect.width,
-      origin.y + (move.clientY - origin.pointerY) / rect.height,
-    )
+    update({
+      x: origin.x + (move.clientX - origin.pointerX) / rect.width,
+      y: origin.y + (move.clientY - origin.pointerY) / rect.height,
+    })
   }
   listenWhileDragging(onMove)
 }
@@ -210,19 +217,51 @@ function listenWhileDragging(onMove) {
   globalThis.addEventListener('pointercancel', stop)
 }
 
-/** Le frecce spostano di poco, con Maiusc di parecchio. */
-function nudge(event) {
-  const step = event.shiftKey ? 0.05 : 0.005
-  const moves = {
-    ArrowLeft: [-step, 0],
-    ArrowRight: [step, 0],
-    ArrowUp: [0, -step],
-    ArrowDown: [0, step],
-  }
-  const move = moves[event.key]
-  if (!move) return
+/** Passi da tastiera, in frazioni della pagina; con Maiusc dieci volte tanto. */
+const MOVE_STEP = 0.005
+const RESIZE_STEP = 0.01
+
+const DIRECTIONS = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+}
+
+/** Ridimensionamento: + e − oppure Alt con le frecce (destra e su allargano). */
+function resizeDirection(event) {
+  if (event.key === '+' || event.key === '=') return 1
+  if (event.key === '-' || event.key === '_') return -1
+  if (!event.altKey) return 0
+  if (event.key === 'ArrowRight' || event.key === 'ArrowUp') return 1
+  if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') return -1
+  return 0
+}
+
+/** Ultimo stato annunciato a chi usa un lettore di schermo. */
+const announcement = ref('')
+
+function announce(placement) {
+  announcement.value = t('placer.status', {
+    x: Math.round(placement.x * 100),
+    y: Math.round(placement.y * 100),
+    width: Math.round(placement.width * 100),
+  })
+}
+
+function onKeydown(event) {
+  const factor = event.shiftKey ? 10 : 1
+  const grow = resizeDirection(event)
+  const direction = DIRECTIONS[event.key]
+  if (!grow && !direction) return
   event.preventDefault()
-  moveTo(props.modelValue.x + move[0], props.modelValue.y + move[1])
+  const next = grow
+    ? update({ width: props.modelValue.width + grow * RESIZE_STEP * factor })
+    : update({
+        x: props.modelValue.x + direction[0] * MOVE_STEP * factor,
+        y: props.modelValue.y + direction[1] * MOVE_STEP * factor,
+      })
+  announce(next)
 }
 
 // ------------------------------------------------------------- anteprima ----
@@ -247,14 +286,21 @@ async function loadDocument() {
   loading.value = true
   try {
     const bytes = await bridge.readFileBytes(props.documentPath)
+    // Il main rifiuta con la busta d'errore (file troppo grande, non
+    // autorizzato): il motivo, tradotto, è più utile del messaggio generico.
+    if (isFailure(bytes)) {
+      previewError.value = engineErrorMessage(bytes, t, t('placer.failed'))
+      return
+    }
     document = await openDocument(bytes)
     pageCount.value = document.pageCount
     if (props.modelValue.page > pageCount.value) update({ page: pageCount.value })
     await renderPage(Math.min(props.modelValue.page, pageCount.value))
-  } catch (cause) {
+  } catch {
     // L'anteprima è un aiuto, non una condizione: senza, il foglio resta un
-    // rettangolo in scala e la firma si colloca comunque.
-    previewError.value = cause?.message || t('placer.failed')
+    // rettangolo in scala e la firma si colloca comunque. Il testo di pdf.js
+    // è inglese e tecnico: si mostra il messaggio dell'interfaccia.
+    previewError.value = t('placer.failed')
   } finally {
     loading.value = false
   }
@@ -268,6 +314,7 @@ async function loadSignature() {
 
   try {
     const bytes = await bridge.readFileBytes(props.imagePath)
+    if (!bytes || isFailure(bytes)) return
     objectUrl = URL.createObjectURL(new Blob([bytes]))
     signatureUrl.value = objectUrl
     signatureRatio.value = await imageRatio(objectUrl)

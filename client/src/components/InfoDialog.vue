@@ -1,68 +1,63 @@
 <template>
-  <div
-    v-if="open"
-    data-testid="info-dialog"
-    class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 dark:bg-slate-950/70 p-3 sm:p-4"
-    @mousedown="armBackdrop"
-    @click.self="closeFromBackdrop"
-  >
-    <div
-      class="bg-white dark:bg-slate-900 w-full max-w-sm rounded-xl shadow-xl border border-transparent dark:border-slate-700 overflow-hidden"
-    >
-      <div class="px-6 py-6 flex flex-col items-center text-center gap-3">
-        <img :src="icon" alt="" class="w-16 h-16 rounded-lg" />
+  <BaseDialog :open="open" testid="info-dialog" :labelledby="titleId" width="sm" @close="$emit('close')">
+    <div data-dialog-body class="min-h-0 flex-1 overflow-y-auto">
+      <div class="flex flex-col items-center gap-3 px-6 pb-5 pt-6 text-center">
+        <img :src="icon" alt="" class="h-16 w-16 rounded-control" />
         <div>
-          <h2 class="text-lg font-semibold text-gray-800 dark:text-slate-100">PDFix</h2>
-          <p data-testid="info-version" class="text-xs text-gray-500 dark:text-slate-400 mt-0.5">
-            {{ t('info.version') }} {{ info?.version ?? '—' }}
+          <h2 :id="titleId" class="text-lg font-semibold text-ink">PDFix</h2>
+          <p data-testid="info-version" class="mt-0.5 text-xs text-ink-muted tabular-nums">
+            {{ t('info.version', { version: info?.version ?? '—' }) }}
           </p>
         </div>
 
-        <p data-testid="info-author" class="text-sm text-gray-700 dark:text-slate-200">
-          {{ t('info.developedBy') }}
-        </p>
-        <p class="text-xs text-gray-500 dark:text-slate-400">{{ t('info.privacy') }}</p>
+        <p data-testid="info-author" class="text-sm text-ink">{{ t('info.developedBy') }}</p>
+        <p class="text-xs text-ink-muted">{{ t('info.privacy') }}</p>
 
-        <p v-if="info" class="text-[11px] text-gray-400 dark:text-slate-500 leading-relaxed">
+        <p v-if="info" class="text-xs text-ink-subtle tabular-nums">
           Electron {{ info.electron }} · Chromium {{ info.chrome }} · Node {{ info.node }}
         </p>
       </div>
 
-      <div class="px-6 pb-6 space-y-2">
-        <button
-          data-testid="report-bug"
-          class="w-full px-4 py-2 text-sm font-medium bg-amber-500 hover:bg-amber-600 text-white rounded-lg transition-colors"
-          @click="$emit('report')"
-        >
-          {{ t('info.reportBug') }}
-        </button>
-        <p class="text-[11px] text-center text-gray-400 dark:text-slate-500">{{ t('info.reportHint') }}</p>
+      <div class="space-y-4 px-6 pb-6">
+        <div class="space-y-1.5">
+          <button
+            data-testid="report-bug"
+            type="button"
+            class="btn-secondary w-full"
+            :aria-describedby="`${titleId}-report`"
+            @click="$emit('report')"
+          >
+            {{ t('info.reportBug') }}
+          </button>
+          <p :id="`${titleId}-report`" class="text-center text-xs text-ink-muted">{{ t('info.reportHint') }}</p>
+        </div>
 
-        <button
-          data-testid="donate"
-          class="w-full px-4 py-2 text-sm font-medium bg-sky-600 hover:bg-sky-700 text-white rounded-lg transition-colors"
-          @click="$emit('donate')"
-        >
-          {{ t('info.donate') }}
-        </button>
-        <p class="text-[11px] text-center text-gray-400 dark:text-slate-500">{{ t('info.donateHint') }}</p>
+        <div class="space-y-1.5">
+          <button
+            data-testid="donate"
+            type="button"
+            class="btn-primary w-full"
+            :aria-describedby="`${titleId}-donate`"
+            @click="$emit('donate')"
+          >
+            {{ t('info.donate') }}
+          </button>
+          <p :id="`${titleId}-donate`" class="text-center text-xs text-ink-muted">{{ t('info.donateHint') }}</p>
+        </div>
       </div>
-
-      <footer class="px-6 py-3 border-t border-gray-200 dark:border-slate-700 flex justify-end">
-        <button
-          data-testid="info-close"
-          class="px-4 py-2 text-sm border border-gray-300 dark:border-slate-600 text-gray-700 dark:text-slate-200 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-800 transition-colors"
-          @click="$emit('close')"
-        >
-          {{ t('info.close') }}
-        </button>
-      </footer>
     </div>
-  </div>
+
+    <footer class="flex justify-end border-t border-line px-6 py-3">
+      <button data-testid="info-close" type="button" class="btn-secondary" data-autofocus @click="$emit('close')">
+        {{ t('info.close') }}
+      </button>
+    </footer>
+  </BaseDialog>
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { useId } from 'vue'
+import BaseDialog from './BaseDialog.vue'
 import icon from '../assets/app-icon.png'
 import { useI18n } from '../composables/useI18n.js'
 
@@ -71,22 +66,8 @@ defineProps({
   info: { type: Object, default: null },
 })
 
-const emit = defineEmits(['close', 'report', 'donate'])
+defineEmits(['close', 'report', 'donate'])
 
 const { t } = useI18n()
-
-/**
- * Lo sfondo chiude la finestra solo se il gesto è cominciato sullo sfondo:
- * un trascinamento — o una selezione di testo — che finisce fuori dal pannello
- * non è la richiesta di chiudere.
- */
-const startedOnBackdrop = ref(false)
-
-function armBackdrop(event) {
-  startedOnBackdrop.value = event.target === event.currentTarget
-}
-
-function closeFromBackdrop() {
-  if (startedOnBackdrop.value) emit('close')
-}
+const titleId = useId()
 </script>

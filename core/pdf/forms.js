@@ -15,6 +15,7 @@ import {
   PDFTextField,
   StandardFonts,
 } from '@cantoo/pdf-lib'
+import { engineError } from '../errors.js'
 
 /** Prefisso dei parametri generati dai campi: evita collisioni con quelli fissi. */
 export const FIELD_PREFIX = 'campo:'
@@ -24,17 +25,12 @@ export const FIELD_PREFIX = 'campo:'
  * proseguire.
  *
  * @param {import('@cantoo/pdf-lib').PDFDocument} document
- * @param {{requireFields?: boolean}} [options]
  */
-export function readForm(document, { requireFields = true } = {}) {
+export function readForm(document) {
   const form = document.getForm()
-  if (form.hasXFA()) {
-    throw new Error('Il documento usa un modulo XFA, che PDFix non è in grado di trattare.')
-  }
+  if (form.hasXFA()) throw engineError('form.xfa')
   const fields = form.getFields()
-  if (requireFields && fields.length === 0) {
-    throw new Error('Il documento non contiene campi compilabili.')
-  }
+  if (fields.length === 0) throw engineError('form.noFields')
   return { form, fields }
 }
 
@@ -104,7 +100,7 @@ export function applyValue(field, value) {
     const text = String(value ?? '')
     if (text === '') return false
     if (!field.getOptions().includes(text)) {
-      throw new Error(`Valore non ammesso per «${field.getName()}»: ${text}.`)
+      throw engineError('form.valueNotAllowed', { field: field.getName(), value: text })
     }
     field.select(text)
     return true

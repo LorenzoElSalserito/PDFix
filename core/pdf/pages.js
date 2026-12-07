@@ -6,6 +6,8 @@
  * che due comandi si comportino in modo diverso davanti allo stesso testo.
  */
 
+import { engineError } from '../errors.js'
+
 /** Intervallo aperto: `5-` significa "dalla quinta all'ultima". */
 const RANGE = /^(\d+)\s*-\s*(\d*)$/
 const SINGLE = /^\d+$/
@@ -24,14 +26,14 @@ const SINGLE = /^\d+$/
  */
 export function parsePageSelection(selection, pageCount) {
   const text = String(selection ?? '').trim()
-  if (text === '') throw new Error('Indica almeno una pagina (per esempio 1-3,7).')
+  if (text === '') throw engineError('pages.empty')
 
   const indices = []
   const seen = new Set()
 
   const push = (pageNumber) => {
     if (pageNumber < 1 || pageNumber > pageCount) {
-      throw new Error(`Pagina ${pageNumber} inesistente: il documento ha ${pageCount} pagine.`)
+      throw engineError('pages.outOfRange', { page: pageNumber, count: pageCount })
     }
     const index = pageNumber - 1
     if (seen.has(index)) return
@@ -49,15 +51,15 @@ export function parsePageSelection(selection, pageCount) {
     }
 
     const range = RANGE.exec(part)
-    if (!range) throw new Error(`Selezione non valida: «${part}». Usa numeri e intervalli, come 1-3,7.`)
+    if (!range) throw engineError('pages.invalid', { part })
 
     const from = Number(range[1])
     const to = range[2] === '' ? pageCount : Number(range[2])
-    if (to < from) throw new Error(`Intervallo rovesciato: «${part}».`)
+    if (to < from) throw engineError('pages.reversed', { part })
     for (let pageNumber = from; pageNumber <= to; pageNumber++) push(pageNumber)
   }
 
-  if (indices.length === 0) throw new Error('La selezione non contiene pagine.')
+  if (indices.length === 0) throw engineError('pages.none')
   return indices
 }
 
@@ -85,7 +87,7 @@ export function splitGroups(mode, selection, pageCount) {
   }
 
   const text = String(selection ?? '').trim()
-  if (text === '') throw new Error('Indica gli intervalli da estrarre (per esempio 1-3,4-8).')
+  if (text === '') throw engineError('pages.rangesMissing')
 
   return text
     .split(',')

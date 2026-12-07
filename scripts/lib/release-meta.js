@@ -6,7 +6,7 @@
  * `verify-packaging-assets` non duplicano nulla di tutto ciò.
  */
 
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -42,6 +42,7 @@ export const paths = {
   iconIcns: path.join(repoRoot, 'build', 'icon.icns'),
   rendererIndex: path.join(repoRoot, 'dist', 'renderer', 'index.html'),
   engineBundle: path.join(repoRoot, 'dist', 'engine', 'engine.cjs'),
+  release: path.join(repoRoot, 'release'),
 }
 
 /**
@@ -50,6 +51,32 @@ export const paths = {
  * campo, così un valore fissato a mano viene corretto alla build successiva.
  */
 export const ARTIFACT_NAME = 'pdfix_v${version}_${arch}.${ext}'
+
+/**
+ * Nomi propri dei target Windows. Installer e portabile producono entrambi un
+ * `.exe` per la stessa architettura: con il nome comune il secondo
+ * sovrascriverebbe il primo, e nessuno saprebbe quale dei due ha scaricato.
+ */
+export const TARGET_ARTIFACT_NAMES = {
+  nsis: 'pdfix_v${version}_${arch}_setup.${ext}',
+  portable: 'pdfix_v${version}_${arch}_portable.${ext}',
+}
+
+/**
+ * Coda del nome con cui ciascun target di electron-builder deposita il proprio
+ * artefatto in `release/`: è ciò che distingue, fra file della stessa
+ * versione, un formato dall'altro.
+ */
+export const TARGET_SUFFIXES = {
+  deb: '.deb',
+  rpm: '.rpm',
+  AppImage: '.AppImage',
+  snap: '.snap',
+  nsis: '_setup.exe',
+  portable: '_portable.exe',
+  dmg: '.dmg',
+  zip: '.zip',
+}
 
 /** Nome del pacchetto Debian: coincide con `build.executableName`. */
 export const PKG_NAME = 'pdfix'
@@ -76,10 +103,6 @@ export function currentVersion() {
 }
 
 /**
- * Solo versioni `X.Y.Z` piane: un pre-release verrebbe letto da dpkg come
- * revisione Debian e cambierebbe il nome del changelog nel pacchetto.
- */
-/**
  * Sceglie, fra i file di `release/`, l'artefatto della versione richiesta.
  *
  * La cartella conserva anche le build precedenti: prendere il primo nome
@@ -87,15 +110,35 @@ export function currentVersion() {
  * esiti tanto più ingannevoli quanto più le due versioni si somigliano.
  *
  * @param {string[]} names contenuto della cartella
- * @param {string} extension estensione cercata, punto compreso
+ * @param {string} suffix coda del nome cercata (`.deb`, `_setup.exe`…)
  * @param {string} version versione attesa
  * @returns {string|null} nome dell'artefatto, se presente
  */
-export function pickArtifact(names, extension, version) {
-  const candidates = names.filter((name) => name.endsWith(extension))
+export function pickArtifact(names, suffix, version) {
+  const candidates = names.filter((name) => name.endsWith(suffix))
   return candidates.find((name) => name.includes(`_v${version}_`)) ?? null
 }
 
+/**
+ * Percorso dell'artefatto della versione corrente in `release/`.
+ *
+ * @param {string} suffix coda del nome, vedi `TARGET_SUFFIXES`
+ * @param {{dir?: string, version?: string}} [options]
+ * @returns {string} percorso assoluto
+ * @throws se la versione corrente non ha quell'artefatto
+ */
+export function currentArtifact(suffix, { dir = paths.release, version = currentVersion() } = {}) {
+  const name = existsSync(dir) ? pickArtifact(readdirSync(dir), suffix, version) : null
+  if (!name) {
+    throw new Error(`nessun artefatto *${suffix} della versione ${version} in ${path.relative(repoRoot, dir) || dir}: costruisci prima i pacchetti (npm run package:linux, package:win o package:mac).`)
+  }
+  return path.join(dir, name)
+}
+
+/**
+ * Solo versioni `X.Y.Z` piane: un pre-release verrebbe letto da dpkg come
+ * revisione Debian e cambierebbe il nome del changelog nel pacchetto.
+ */
 export function parseVersion(value) {
   const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(value).trim())
   if (!match) throw new Error(`Versione non valida (atteso X.Y.Z): ${value}`)

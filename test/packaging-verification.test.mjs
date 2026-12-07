@@ -1,8 +1,9 @@
 /**
  * Test delle verifiche sui pacchetti costruiti.
  *
- * Coprono i controlli che in CI decidono se una build puo' diventare una
- * release: conformita' del `.deb` e integrita' dell'immagine snap.
+ * Coprono i controlli che decidono se una build puo' diventare una release:
+ * conformita' di `.deb` e `.rpm`, integrita' dell'immagine snap, collaudo dei
+ * runtime inclusi, apertura isolata degli artefatti, catena Linux senza bump.
  *
  * I test che richiedono squashfs-tools si escludono da soli dove gli strumenti
  * non ci sono.
@@ -24,8 +25,30 @@ import {
   unexpectedLintianTags,
   pickPackage,
 } from '../scripts/verify-deb.js'
-import { pickSnap } from '../scripts/snap-finalize.js'
-import { findTemplateArchive, inspectSnapTree, scriptsReferencedByCommand } from '../scripts/snap-finalize.js'
+import { findTemplateArchive, inspectSnapTree, pickSnap, scriptsReferencedByCommand } from '../scripts/snap-finalize.js'
+import {
+  desktopExecProblems,
+  headerProblems,
+  parseHeader,
+  parseListing,
+  payloadProblems as rpmPayloadProblems,
+} from '../scripts/verify-rpm.js'
+import { artifactsToSmoke, missingLibraries, smokeProblems } from '../scripts/smoke-packaged.js'
+import {
+  PAYLOAD_EXECUTABLES,
+  chooseSandbox,
+  formatOf,
+  nsisInstallArgs,
+  sandboxArgs,
+  shellQuote,
+  virtualDisplayEnv,
+  withoutHostPath,
+} from '../scripts/lib/artifacts.js'
+import { buildTmpDir, systemEnv } from '../scripts/lib/system.js'
+import { parseArgs as parseE2eArgs, suiteCommand } from '../scripts/run-packaged-e2e.js'
+import { changedVersionFiles, snapshotVersionFiles, versionChangeMessage, versionRelevantText } from '../scripts/version-guard.js'
+import { VERSION_FILES } from '../scripts/verify-committed-version.js'
+import { E2E_FLAGS, certificationSteps, missingTools } from '../scripts/package-linux.js'
 
 const hasTool = (command) => spawnSync('command', ['-v', command], { shell: true }).status === 0
 const canSquash = hasTool('mksquashfs') && hasTool('unsquashfs')
@@ -301,4 +324,303 @@ test('la stessa regola vale per lo snap', () => {
   const presenti = ['pdfix_v1.0.0_amd64.snap', 'pdfix_v1.0.1_amd64.snap', 'pdfix_v1.0.1_amd64.deb']
   assert.equal(pickSnap(presenti, '1.0.1'), 'pdfix_v1.0.1_amd64.snap')
   assert.equal(pickSnap(presenti, '9.9.9'), null)
+})
+
+// ------------------------------------------------------------------ rpm -----
+
+const RPM_LISTING = [
+  'drwxr-xr-x    2 root     root                        0 Sep 10 10:32 /opt/PDFix',
+  '-rwxr-xr-x    1 root     root                219917560 Sep 10 10:32 /opt/PDFix/pdfix',
+  '-rw-r--r--    1 root     root                  4525320 Sep 10 10:32 /opt/PDFix/resources/app.asar',
+  '-rw-r--r--    1 root     root                      369 Sep 10 10:32 /usr/share/applications/PDFix.desktop',
+  '-rw-r--r--    1 root     root                     7483 Sep 10 10:31 /usr/share/icons/hicolor/128x128/apps/pdfix.png',
+  'lrwxrwxrwx    1 root     root                       16 Sep 10 10:32 /usr/share/doc/pdfix/nome con spazi -> /opt/PDFix/pdfix',
+].join('\n')
+
+const rpmAtteso = { version: '2.0.1', license: 'AGPL-3.0-or-later', homepage: 'https://example.org/pdfix' }
+
+test('un intestazione RPM coerente non produce segnalazioni', () => {
+  const fields = parseHeader(
+    [
+      `NAME=${PKG_NAME}`,
+      'VERSION=2.0.1',
+      'RELEASE=1',
+      'ARCH=x86_64',
+      'LICENSE=AGPL-3.0-or-later',
+      'URL=https://example.org/pdfix',
+      'SUMMARY=Il coltellino svizzero dei PDF',
+      'VENDOR=Lorenzo',
+    ].join('\n'),
+  )
+  assert.deepEqual(headerProblems(fields, rpmAtteso), [])
+})
+
+test('versione, licenza e URL di un RPM convertito vengono segnalati', () => {
+  // È l'intestazione che produce `alien` partendo dal .deb: funziona, ma non
+  // dichiara licenza e progetto.
+  const fields = parseHeader('NAME=pdfix\nVERSION=1.0.0\nRELEASE=2\nARCH=x86_64\nLICENSE=see /usr/share/doc/pdfix/copyright\nURL=(none)\nSUMMARY=x\n')
+  const problems = headerProblems(fields, rpmAtteso)
+  assert.ok(problems.some((problem) => /VERSION = "1\.0\.0", atteso "2\.0\.1"/.test(problem)))
+  assert.ok(problems.some((problem) => /LICENSE/.test(problem)))
+  assert.ok(problems.some((problem) => /URL = "\(none\)"/.test(problem)))
+})
+
+test('l elenco del payload RPM viene letto, collegamenti e spazi compresi', () => {
+  const entries = parseListing(RPM_LISTING)
+  assert.equal(entries.length, 6)
+  assert.deepEqual(entries.at(-1), {
+    mode: 'lrwxrwxrwx',
+    user: 'root',
+    group: 'root',
+    path: '/usr/share/doc/pdfix/nome con spazi',
+    target: '/opt/PDFix/pdfix',
+  })
+  assert.deepEqual(rpmPayloadProblems(entries), [])
+})
+
+test('un payload RPM senza eseguibile, voce di menu o proprietario root viene segnalato', () => {
+  const entries = parseListing(
+    [
+      '-rw-rw-rw-    1 lorenzo  lorenzo   10 Sep 10 10:32 /opt/PDFix/resources/app.asar',
+      '-rw-r--r--    1 root     root      10 Sep 10 10:32 /opt/PDFix/pdfix',
+    ].join('\n'),
+  )
+  const problems = rpmPayloadProblems(entries)
+  assert.ok(problems.some((problem) => /proprietario diverso da root:root/.test(problem)))
+  assert.ok(problems.some((problem) => /scrivibile da chiunque/.test(problem)))
+  assert.ok(problems.some((problem) => /non è eseguibile/.test(problem)))
+  assert.ok(problems.some((problem) => /voce di menu/.test(problem)))
+  assert.ok(problems.some((problem) => /icona/.test(problem)))
+})
+
+test('la voce di menu RPM deve avviare qualcosa che il pacchetto installa', () => {
+  const entries = parseListing(RPM_LISTING)
+  const postinst = "ln -sf '/opt/PDFix/pdfix' '/usr/bin/pdfix'"
+  assert.deepEqual(desktopExecProblems('[Desktop Entry]\nExec=/opt/PDFix/pdfix %U\n', entries, ''), [])
+  assert.deepEqual(desktopExecProblems('[Desktop Entry]\nExec=pdfix %U\n', entries, postinst), [])
+  assert.equal(desktopExecProblems('[Desktop Entry]\nExec=pdfix %U\n', entries, '').length, 1)
+  assert.equal(desktopExecProblems('[Desktop Entry]\nExec="/opt/Altro/pdfix" %U\n', entries, postinst).length, 1)
+  assert.deepEqual(desktopExecProblems('[Desktop Entry]\nName=PDFix\n', entries, postinst), ['voce di menu senza Exec'])
+})
+
+// ------------------------------------------- runtime inclusi (smoke) -----
+
+test('ldd: le librerie mancanti si riconoscono solo con LC_ALL=C', () => {
+  const output = [
+    '\tlinux-vdso.so.1 (0x00007ffc)',
+    '\tlibffmpeg.so => /opt/PDFix/libffmpeg.so (0x00007f)',
+    '\tlibgtk-3.so.0 => not found',
+    '\tlibnss3.so => not found',
+  ].join('\n')
+  assert.deepEqual(missingLibraries(output), ['libgtk-3.so.0', 'libnss3.so'])
+  // In italiano lo stesso output passerebbe: per questo lo script forza LC_ALL=C.
+  assert.deepEqual(missingLibraries('\tlibgtk-3.so.0 => non trovato'), [])
+  assert.equal(systemEnv({ LANG: 'it_IT.UTF-8' }).LC_ALL, 'C')
+})
+
+test('l esito della prova del motore viene giudicato per intero', () => {
+  const buono = { electron: '43.2.0', result: { ok: true, pages: 2, pdfa: true } }
+  assert.deepEqual(smokeProblems(buono, '%PDF-1.4\n%'), [])
+  assert.deepEqual(smokeProblems(null, ''), ['nessun report: il runtime incluso non è partito'])
+  assert.match(smokeProblems({ electron: '43.2.0', result: { ok: false, error: 'Operazione non valida' } }, '')[0], /Operazione non valida/)
+  const parziale = smokeProblems({ electron: null, result: { ok: true, pages: 1, pdfa: false } }, '%PDF-1.7')
+  assert.equal(parziale.length, 4, parziale.join('\n'))
+})
+
+test('si collauda un artefatto per architettura, della versione corrente', () => {
+  const nomi = ['pdfix_v1.0.0_arm64.dmg', 'pdfix_v1.0.1_arm64.dmg', 'pdfix_v1.0.1_x64.dmg', 'pdfix_v1.0.1_arm64.zip']
+  const attesi = [
+    { target: 'dmg', suffix: '.dmg', arches: ['x64', 'arm64'] },
+    { target: 'zip', suffix: '.zip', arches: ['x64', 'arm64'] },
+  ]
+  assert.deepEqual(artifactsToSmoke(nomi, '1.0.1', attesi), [
+    { name: 'pdfix_v1.0.1_x64.dmg', arch: 'x64' },
+    { name: 'pdfix_v1.0.1_arm64.dmg', arch: 'arm64' },
+    { name: 'pdfix_v1.0.1_arm64.zip', arch: 'arm64' },
+  ])
+  assert.deepEqual(artifactsToSmoke(['pdfix_v1.0.1_amd64.deb'], '1.0.1', [{ target: 'deb', suffix: '.deb', arches: [] }]), [
+    { name: 'pdfix_v1.0.1_amd64.deb', arch: null },
+  ])
+})
+
+test('il formato di un artefatto si riconosce dal nome', () => {
+  assert.equal(formatOf('pdfix_v1.0.1_amd64.deb'), 'deb')
+  assert.equal(formatOf('pdfix_v1.0.1_x86_64.rpm'), 'rpm')
+  assert.equal(formatOf('pdfix_v1.0.1_x86_64.AppImage'), 'AppImage')
+  assert.equal(formatOf('pdfix_v1.0.1_x64_setup.exe'), 'nsis')
+  assert.equal(formatOf('pdfix_v1.0.1_x64_portable.exe'), 'portable')
+  assert.equal(formatOf('pdfix_v1.0.1_x64.exe'), null)
+  for (const format of ['deb', 'rpm', 'AppImage', 'snap', 'nsis', 'dmg', 'zip']) {
+    assert.ok(PAYLOAD_EXECUTABLES[format], `manca l eseguibile del payload ${format}`)
+  }
+})
+
+test('il PATH dell host viene tolto in ogni grafia', () => {
+  const env = withoutHostPath({ Path: 'C:\\Windows', PATH: '/usr/bin', HOME: '/home/x' }, '/vuoto')
+  assert.deepEqual(env, { HOME: '/home/x', PATH: '/vuoto' })
+})
+
+test('sotto display virtuale Electron non raggiunge il compositor Wayland reale', () => {
+  const env = virtualDisplayEnv({ DISPLAY: ':99', WAYLAND_DISPLAY: 'wayland-0' })
+  assert.equal(env.WAYLAND_DISPLAY, undefined)
+  assert.equal(env.ELECTRON_OZONE_PLATFORM_HINT, 'x11')
+  assert.equal(env.DISPLAY, ':99')
+})
+
+test('la sandbox espone librerie e dati di sistema, non gli eseguibili dell host', () => {
+  const layout = [
+    { path: '/bin', link: 'usr/bin' },
+    { path: '/lib', link: 'usr/lib' },
+    { path: '/lib64', link: null },
+    { path: '/sbin', link: null },
+  ]
+  const args = sandboxArgs({
+    layout,
+    readOnly: ['/payload'],
+    readWrite: ['/tmp/lavoro'],
+    setenv: { PATH: '/vuoto', HOME: '/tmp/lavoro/home' },
+  })
+  const joined = args.join(' ')
+  assert.match(joined, /--ro-bind \/usr\/lib \/usr\/lib/)
+  assert.match(joined, /--ro-bind \/usr\/share \/usr\/share/)
+  assert.match(joined, /--symlink usr\/bin \/bin/, 'un collegamento che non porta da nessuna parte')
+  assert.match(joined, /--ro-bind \/lib64 \/lib64/)
+  assert.doesNotMatch(joined, /\/usr\/bin \/usr\/bin|\/usr\/local|--ro-bind \/sbin|--bind \/ \//)
+  assert.match(joined, /--unshare-all/, 'la prova del motore gira senza rete')
+  assert.match(joined, /--clearenv/)
+  assert.match(joined, /--setenv PATH \/vuoto/)
+  assert.ok(args.indexOf('/tmp/lavoro') < args.indexOf('/payload'), 'il payload resta in sola lettura anche dentro i temporanei')
+
+  const gui = sandboxArgs({ layout, setenv: {}, gui: true, tmp: '/tmp' }).join(' ')
+  assert.doesNotMatch(gui, /--unshare-all|--unshare-net|--clearenv/, 'Playwright deve raggiungere il processo e il display')
+  assert.match(gui, /--bind \/tmp \/tmp/)
+  assert.match(gui, /--unsetenv WAYLAND_DISPLAY/)
+})
+
+test('lo script di avvio in sandbox cita ogni argomento', () => {
+  assert.equal(shellQuote("percorso con l'apice"), `'percorso con l'\\''apice'`)
+  assert.equal(shellQuote('semplice'), "'semplice'")
+})
+
+test('senza bwrap la sandbox manca solo se non e obbligatoria', () => {
+  assert.equal(chooseSandbox({ platform: 'linux', env: {}, usable: () => true }), true)
+  assert.equal(chooseSandbox({ platform: 'win32', env: { PDFIX_REQUIRE_BWRAP: '1' }, usable: () => true }), false)
+  assert.throws(() => chooseSandbox({ platform: 'linux', env: { PDFIX_REQUIRE_BWRAP: '1' }, usable: () => false }), /PDFIX_REQUIRE_BWRAP/)
+})
+
+test('l installazione silenziosa NSIS mette /D= per ultimo e senza virgolette', () => {
+  const args = nsisInstallArgs('C:\\Temp\\percorso rilocato')
+  assert.equal(args.at(-1), '/D=C:\\Temp\\percorso rilocato')
+  assert.ok(args.includes('/S'))
+  assert.ok(args.includes('/currentuser'))
+})
+
+// ------------------------------------------------ e2e sui pacchetti -----
+
+test('le opzioni della suite sui pacchetti scelgono formato, isolamento e argomenti di Playwright', () => {
+  assert.deepEqual(parseE2eArgs(['--rpm', '--isolated', '--', 'e2e/operations.spec.js']), {
+    from: null,
+    suffix: '.rpm',
+    isolated: true,
+    playwrightArgs: ['e2e/operations.spec.js'],
+  })
+  assert.equal(parseE2eArgs(['--nsis']).suffix, '_setup.exe')
+  assert.match(parseE2eArgs(['--dmg']).suffix, /_(arm64|x64|ia32)\.dmg$/)
+  assert.throws(() => parseE2eArgs(['--boh']), /argomento sconosciuto/)
+})
+
+test('sotto Linux la suite sui pacchetti gira sempre sotto xvfb-run', () => {
+  const base = { node: '/n/node', cli: '/r/cli.js' }
+  assert.deepEqual(suiteCommand({ ...base, platform: 'linux', xvfbRun: '/usr/bin/xvfb-run' }), {
+    command: '/usr/bin/xvfb-run',
+    args: ['-a', '/n/node', '/r/cli.js', 'test'],
+  })
+  // Il PATH si toglie dentro xvfb-run, che ne ha bisogno per trovare Xvfb.
+  assert.deepEqual(suiteCommand({ ...base, platform: 'linux', xvfbRun: '/usr/bin/xvfb-run', emptyPath: '/vuoto', extra: ['x.spec.js'] }), {
+    command: '/usr/bin/xvfb-run',
+    args: ['-a', 'env', 'PATH=/vuoto', '/n/node', '/r/cli.js', 'test', 'x.spec.js'],
+  })
+  assert.throws(() => suiteCommand({ ...base, platform: 'linux', xvfbRun: null }), /display reale/)
+  assert.deepEqual(suiteCommand({ ...base, platform: 'win32', xvfbRun: null }), { command: '/n/node', args: ['/r/cli.js', 'test'] })
+})
+
+// --------------------------------------------------- versione invariata -----
+
+test('la guardia della versione si accorge di un file cambiato dalla build', () => {
+  const { dir, cleanup } = workspace('pdfix-version-guard-')
+  try {
+    for (const file of VERSION_FILES) writeFileSync(path.join(dir, file), `contenuto di ${file}\n`, 'utf8')
+    const prima = snapshotVersionFiles(dir)
+    assert.deepEqual(changedVersionFiles(prima, snapshotVersionFiles(dir)), [])
+    assert.equal(versionChangeMessage([]), null)
+
+    writeFileSync(path.join(dir, 'package.json'), '{"version":"9.9.9"}\n', 'utf8')
+    rmSync(path.join(dir, 'CHANGELOG.md'))
+    const cambiati = changedVersionFiles(prima, snapshotVersionFiles(dir))
+    assert.deepEqual(cambiati.sort(), ['CHANGELOG.md', 'package.json'])
+    assert.match(versionChangeMessage(cambiati), /senza bump/)
+  } finally {
+    cleanup()
+  }
+})
+
+test('una voce nuova in [Unreleased] durante la build non conta come bump, una versione nuova sì', () => {
+  const { dir, cleanup } = workspace('pdfix-version-guard-')
+  const changelog = path.join(dir, 'CHANGELOG.md')
+  const storia = '## [1.3.3] - 2026-09-10\n\n### Fixed\n\n- voce\n'
+  try {
+    for (const file of VERSION_FILES) writeFileSync(path.join(dir, file), `contenuto di ${file}\n`, 'utf8')
+    writeFileSync(changelog, `# Changelog\n\n## [Unreleased]\n\n${storia}`, 'utf8')
+    const prima = snapshotVersionFiles(dir)
+
+    writeFileSync(changelog, `# Changelog\n\n## [Unreleased]\n\n### Added\n\n- novità\n\n${storia}`, 'utf8')
+    assert.deepEqual(changedVersionFiles(prima, snapshotVersionFiles(dir)), [])
+
+    writeFileSync(changelog, `# Changelog\n\n## [Unreleased]\n\n## [1.3.4] - 2026-12-06\n\n- novità\n\n${storia}`, 'utf8')
+    assert.deepEqual(changedVersionFiles(prima, snapshotVersionFiles(dir)), ['CHANGELOG.md'])
+  } finally {
+    cleanup()
+  }
+  assert.equal(versionRelevantText('package.json', 'x'), 'x')
+  assert.equal(versionRelevantText('CHANGELOG.md', '## [Unreleased]\n'), '')
+})
+
+// ------------------------------------------------ catena Linux -----
+
+test('la catena Linux certifica ogni formato dichiarato, isolata', () => {
+  const targets = ['deb', 'rpm', 'AppImage', 'snap']
+  const steps = certificationSteps({ build: true, linuxTargets: targets })
+  const comandi = steps.map(({ args }) => args.join(' '))
+
+  assert.match(comandi[0], /run package:prepare$/)
+  assert.ok(comandi.some((comando) => /verify-release-artifacts\.js/.test(comando)))
+  for (const script of ['verify-deb.js', 'verify-rpm.js', 'snap-finalize.js', 'smoke-packaged.js']) {
+    assert.ok(comandi.some((comando) => comando.includes(script)), `manca ${script}`)
+  }
+  for (const target of targets) {
+    assert.ok(comandi.includes(`${path.join('scripts', 'run-packaged-e2e.js')} ${E2E_FLAGS[target]} --isolated`), `manca la e2e su ${target}`)
+  }
+
+  const soloCertificazione = certificationSteps({ build: false, linuxTargets: targets })
+  assert.equal(soloCertificazione.some(({ args }) => args.join(' ').includes('electron-builder')), false)
+  assert.equal(soloCertificazione.length, steps.length - 2)
+})
+
+test('la catena Linux elenca i pacchetti da installare per gli strumenti mancanti', () => {
+  assert.deepEqual(missingTools({ build: true }, () => true), [])
+  const mancanti = missingTools({ build: true }, (tool) => !['rpmbuild', 'rpm2cpio', 'xvfb-run'].includes(tool))
+  assert.deepEqual(mancanti.sort(), ['rpm', 'xvfb'])
+  assert.deepEqual(missingTools({ build: false }, (tool) => tool !== 'rpmbuild'), [])
+})
+
+test('i temporanei della catena vanno su disco, non nel tmpfs di /tmp', () => {
+  const { dir, cleanup } = workspace('pdfix-buildtmp-')
+  try {
+    const scelta = path.join(dir, 'scelta')
+    assert.equal(buildTmpDir({ PDFIX_BUILD_TMPDIR: scelta }), scelta)
+    assert.ok(existsSync(scelta))
+    assert.match(buildTmpDir({}), /\.cache[\\/]pdfix-build[\\/]tmp$/)
+  } finally {
+    cleanup()
+  }
 })

@@ -17,8 +17,9 @@
 
 import { PDFHexString, PDFName, PDFNumber, PDFString } from '@cantoo/pdf-lib'
 import { createHash } from 'node:crypto'
-import { srgbIccProfile, SRGB_PROFILE_NAME } from './srgb-icc.js'
+import { PRODUCER, saveDocument } from './document.js'
 import { buildXmpMetadata } from './metadata.js'
+import { srgbIccProfile, SRGB_PROFILE_NAME } from './srgb-icc.js'
 
 /**
  * PDF/A-1 e' definito sopra PDF 1.4: l'header non puo' dichiarare di piu'.
@@ -26,7 +27,7 @@ import { buildXmpMetadata } from './metadata.js'
  * serializzati (vedi `saveDocument`): la riga ha lunghezza fissa, gli offset
  * della tabella xref restano validi.
  */
-export const PDFA1_HEADER_VERSION = '1.4'
+const PDFA1_HEADER_VERSION = '1.4'
 
 function fileIdentifier(seed) {
   const digest = createHash('md5').update(seed).digest('hex').toUpperCase()
@@ -91,7 +92,16 @@ export function headerVersionFor(part) {
   return part === 1 ? PDFA1_HEADER_VERSION : undefined
 }
 
-/** Profilo storico: resta la firma usata dall'operazione di conversione. */
-export function applyPdfA1b(pdfDoc, info) {
-  return applyPdfA(pdfDoc, { ...info, part: 1, conformance: 'B' })
+/**
+ * Marca il documento PDF/A (conformità B, PDFix come producer e creator) e lo
+ * salva con l'header richiesto dalla parte dello standard.
+ *
+ * @param {import('@cantoo/pdf-lib').PDFDocument} pdfDoc
+ * @param {string} outputPath
+ * @param {{title: string, date?: Date, part?: number}} info
+ * @returns {Promise<number>} dimensione in byte del file scritto
+ */
+export function savePdfA(pdfDoc, outputPath, { title, date = new Date(), part = 1 }) {
+  applyPdfA(pdfDoc, { title, producer: PRODUCER, creator: PRODUCER, date, part, conformance: 'B' })
+  return saveDocument(pdfDoc, outputPath, { headerVersion: headerVersionFor(part) })
 }

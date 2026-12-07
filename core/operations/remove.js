@@ -4,7 +4,8 @@
  */
 
 import { operationDescriptor } from '../catalog.js'
-import { createDocument, loadDocument, saveDocument } from '../pdf/document.js'
+import { engineError } from '../errors.js'
+import { documentFromPages, loadDocument, saveDocument } from '../pdf/document.js'
 import { complementOf, parsePageSelection } from '../pdf/pages.js'
 
 export default {
@@ -16,16 +17,12 @@ export default {
     const removed = parsePageSelection(params.pages, pageCount)
     const kept = complementOf(removed, pageCount)
 
-    if (kept.length === 0) {
-      throw new Error('L’operazione eliminerebbe tutte le pagine: il documento resterebbe vuoto.')
-    }
+    if (kept.length === 0) throw engineError('pages.removeAll')
 
-    const target = await createDocument({ title: 'Documento ridotto' })
-    const pages = await target.copyPages(source, kept)
-    for (const page of pages) target.addPage(page)
-    onProgress?.({ index: 0, total: 1, file: files[0], pages: pages.length })
+    const target = await documentFromPages(source, kept, { title: 'Documento ridotto' })
+    onProgress?.({ index: 0, total: 1, file: files[0], pages: kept.length })
 
     const bytes = await saveDocument(target, output)
-    return { output, pages: pages.length, bytes, pdfa: false, sources: 1, removed: removed.length }
+    return { output, pages: kept.length, bytes, pdfa: false, sources: 1, removed: removed.length }
   },
 }

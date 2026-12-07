@@ -6,7 +6,7 @@
  * artefatto reale, che lo sia davvero — ed e' il controllo che gira in CI dopo
  * la build, cosi' una regressione nel packaging non arriva mai a una release.
  *
- *   node scripts/verify-deb.js                       # primo .deb in release/
+ *   node scripts/verify-deb.js                       # .deb della versione corrente in release/
  *   node scripts/verify-deb.js percorso/al/file.deb
  */
 
@@ -15,7 +15,16 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import zlib from 'node:zlib'
-import { PKG_NAME, SECTION, currentVersion, isEntrypoint, paths, pickArtifact } from './lib/release-meta.js'
+import {
+  PKG_NAME,
+  SECTION,
+  TARGET_SUFFIXES,
+  currentArtifact,
+  currentVersion,
+  isEntrypoint,
+  pickArtifact,
+} from './lib/release-meta.js'
+import { hasCommand, sh, systemEnv } from './lib/system.js'
 import { parseControl } from './deb-finalize.js'
 
 /**
@@ -47,19 +56,6 @@ export const EXPECTED_LINTIAN_TAGS = new Set([
 const ALLOWED_MODES = new Set(['drwxr-xr-x', '-rw-r--r--', '-rwxr-xr-x'])
 
 const MAX_LINE = 80
-
-function sh(command, args, options = {}) {
-  const result = spawnSync(command, args, { encoding: 'utf8', ...options })
-  if (result.error) throw result.error
-  if (result.status !== 0) {
-    throw new Error(`${command} ${args.join(' ')} → exit ${result.status}\n${result.stderr || result.stdout}`)
-  }
-  return result.stdout
-}
-
-function has(command) {
-  return spawnSync('command', ['-v', command], { shell: true, encoding: 'utf8' }).status === 0
-}
 
 // ------------------------------------------------------------- controlli ----
 
@@ -188,7 +184,7 @@ function verify(debPath) {
       if (!changelog.startsWith(`${PKG_NAME} (${version})`)) {
         problems.push(`changelog: la voce in cima non e' ${PKG_NAME} (${version})`)
       }
-      if (has('dpkg-parsechangelog')) {
+      if (hasCommand('dpkg-parsechangelog')) {
         const plain = path.join(workDir, 'changelog-verifica')
         sh('sh', ['-c', `gzip -dc ${JSON.stringify(changelogPath)} > ${JSON.stringify(plain)}`])
         const parsed = sh('dpkg-parsechangelog', ['-l', plain])
@@ -215,8 +211,8 @@ function verify(debPath) {
     rmSync(workDir, { recursive: true, force: true })
   }
 
-  if (has('lintian')) {
-    const result = spawnSync('lintian', ['--no-tag-display-limit', debPath], { encoding: 'utf8' })
+  if (hasCommand('lintian')) {
+    const result = spawnSync('lintian', ['--no-tag-display-limit', debPath], { encoding: 'utf8', env: systemEnv() })
     const unexpected = unexpectedLintianTags(`${result.stdout}\n${result.stderr}`)
     problems.push(...unexpected.map((tag) => `lintian: tag non previsto → ${tag}`))
   } else {
@@ -244,25 +240,13 @@ function verify(debPath) {
  * @returns {string|null} nome del pacchetto da verificare
  */
 export function pickPackage(names, version) {
-  return pickArtifact(names, '.deb', version)
-}
-
-function resolveTarget() {
-  const argument = process.argv[2]
-  if (argument) return path.resolve(argument)
-  const version = currentVersion()
-  const releaseDir = path.join(paths.root, 'release')
-  const candidate = existsSync(releaseDir) ? pickPackage(readdirSync(releaseDir), version) : null
-  if (!candidate) {
-    throw new Error(`nessun .deb della versione ${version} in release/: esegui prima \`npm run dist:linux\`.`)
-  }
-  return path.join(releaseDir, candidate)
+  return pickArtifact(names, TARGET_SUFFIXES.deb, version)
 }
 
 if (isEntrypoint(import.meta.url)) {
   try {
-    const target = resolveTarget()
-    if (!has('dpkg-deb')) throw new Error('dpkg-deb non trovato: installa dpkg-dev.')
+    const target = process.argv[2] ? path.resolve(process.argv[2]) : currentArtifact(TARGET_SUFFIXES.deb)
+    if (!hasCommand('dpkg-deb')) throw new Error('dpkg-deb non trovato: installa dpkg-dev.')
     verify(target)
   } catch (error) {
     console.error(`verify-deb: ${error.message}`)

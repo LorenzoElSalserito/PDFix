@@ -49,6 +49,30 @@ describe('traduttore', () => {
     expect(t('chiave.assente')).toBe('chiave.assente')
   })
 
+  it('sostituisce i segnaposto con i valori forniti', () => {
+    const t = createTranslator('it')
+    expect(t('files.title', { count: 3 })).toBe('File caricati (3)')
+    expect(t('status.progress', { current: 2, total: 5, pages: 7 })).toBe('Elaborazione 2 di 5 — 7 pagine lette')
+    // Un segnaposto senza valore resta visibile invece di sparire in silenzio.
+    expect(t('files.title')).toBe('File caricati ({count})')
+    expect(t('chiave.assente', 'Riserva {n}', { n: 1 })).toBe('Riserva 1')
+  })
+
+  it('usa gli stessi segnaposto in entrambe le lingue', () => {
+    const segnaposto = (testo) => [...testo.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort()
+    for (const chiave of Object.keys(dictionaries.it)) {
+      expect(segnaposto(dictionaries.en[chiave]), chiave).toEqual(segnaposto(dictionaries.it[chiave]))
+    }
+  })
+
+  it('dichiara la lingua scelta sulla radice del documento', () => {
+    const { setLanguage } = useI18n()
+    setLanguage('en')
+    expect(document.documentElement.lang).toBe('en')
+    setLanguage('de')
+    expect(document.documentElement.lang).toBe('it')
+  })
+
   it('normalizza una lingua sconosciuta', () => {
     expect(resolveLanguage('de')).toBe('it')
     expect(resolveLanguage('en')).toBe('en')

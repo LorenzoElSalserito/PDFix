@@ -9,6 +9,7 @@
 import os from 'node:os'
 import { OPTIONAL_OPERATIONS } from '../../core/catalog.js'
 import { LANGUAGES } from './strings.js'
+import { defaultDonationAppeal, normalizeDonationAppeal } from './donation-appeal.js'
 
 /** Limiti di memoria accettati per il processo di elaborazione, in MB. */
 export const MEMORY_LIMIT_MIN_MB = 512
@@ -126,14 +127,38 @@ export const SETTINGS_SECTIONS = [
   { id: 'funzionalita', label: 'Funzionalità' },
 ]
 
+/**
+ * Funzionalità dell'applicazione che non sono operazioni del catalogo ma si
+ * possono spegnere dalle preferenze come quelle (PLAN §3.2 regola 4). I nomi
+ * condividono lo spazio di `features` con le operazioni: non devono
+ * coincidere con il nome di un'operazione (lo verifica `test/settings.test.mjs`).
+ */
+export const APP_FEATURES = [
+  {
+    name: 'viewer',
+    kind: 'app',
+    label: 'Visualizzatore',
+    description: 'Apre i PDF dell’elenco in un visualizzatore interno: pagine, zoom, rotazione della vista, testo e link.',
+  },
+]
+
+/** Tutte le funzionalità attivabili: operazioni opzionali e funzioni dell'app. */
+export const TOGGLEABLE_FEATURES = [...OPTIONAL_OPERATIONS, ...APP_FEATURES]
+
 /** Stato predefinito delle funzionalità attivabili. */
 export function defaultFeatures() {
-  return Object.fromEntries(OPTIONAL_OPERATIONS.map((operation) => [operation.name, true]))
+  return Object.fromEntries(TOGGLEABLE_FEATURES.map((feature) => [feature.name, true]))
 }
 
+/**
+ * `lastFolder` e `donationAppeal` sono stato interno del main: li scrive solo
+ * il processo principale e `rendererPatch` li ignora. `donationAppeal` (mese
+ * dell'ultimo invito e contatore locale delle elaborazioni) non arriva nemmeno
+ * al renderer e sopravvive al «Ripristina predefiniti» (`settings.js`).
+ */
 export function defaultSettings() {
   const values = Object.fromEntries(SETTINGS_FIELDS.map((field) => [field.key, field.default]))
-  return { ...values, features: defaultFeatures(), lastFolder: null }
+  return { ...values, features: defaultFeatures(), lastFolder: null, donationAppeal: defaultDonationAppeal() }
 }
 
 function clampNumber(value, field, fallback) {
@@ -169,9 +194,9 @@ export function normalizeSettings(input) {
   }
 
   if (source.features && typeof source.features === 'object') {
-    for (const operation of OPTIONAL_OPERATIONS) {
-      if (operation.name in source.features) {
-        result.features[operation.name] = Boolean(source.features[operation.name])
+    for (const feature of TOGGLEABLE_FEATURES) {
+      if (feature.name in source.features) {
+        result.features[feature.name] = Boolean(source.features[feature.name])
       }
     }
   }
@@ -180,7 +205,37 @@ export function normalizeSettings(input) {
     result.lastFolder = source.lastFolder
   }
 
+  result.donationAppeal = normalizeDonationAppeal(source.donationAppeal)
+
   return result
+}
+
+/**
+ * Modifiche accettate dal renderer.
+ *
+ * `lastFolder` è stato interno, scritto solo dal main quando l'utente sceglie
+ * un file o una destinazione, e non produce `settings:changed`. Il renderer ne
+ * ha quindi una copia che può essere vecchia — la finestra delle preferenze
+ * rimanda tutti i valori che ha caricato — e non deve poterla riscrivere.
+ *
+ * @param {unknown} patch
+ * @returns {object}
+ */
+export function rendererPatch(patch) {
+  if (!patch || typeof patch !== 'object') return {}
+  const { lastFolder: _folder, donationAppeal: _appeal, ...rest } = patch
+  return rest
+}
+
+/**
+ * Preferenze come le vede il renderer: senza lo stato dell'invito, che decide
+ * solo il main. `lastFolder` resta visibile come prima.
+ *
+ * @param {object} values preferenze normalizzate
+ */
+export function rendererValues(values) {
+  const { donationAppeal: _appeal, ...rest } = values ?? {}
+  return rest
 }
 
 /** Fattore di zoom da passare a Electron (1 = 100%). */

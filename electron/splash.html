@@ -3,28 +3,34 @@
   <head>
     <meta charset="utf-8" />
     <title>PDFix</title>
+    <script src="splash-page.js"></script>
     <style>
       /*
-       * Lo splash è una pagina statica e autosufficiente: nessuno script, nessun
-       * bundle, nessuna dipendenza. Deve poter comparire anche se qualcosa più a
-       * valle non è ancora pronto — è esattamente il suo scopo.
+       * Lo splash è una pagina statica e autosufficiente: nessun bundle,
+       * nessuna dipendenza, un solo script che legge tema e lingua
+       * dall'indirizzo. Deve poter comparire anche se qualcosa più a valle non
+       * è ancora pronto — è esattamente il suo scopo.
+       *
+       * I colori ripetono i token di `client/src/style.css` (fondo = surface,
+       * testo = ink, tenue = ink-subtle, bordo = line, barra = accent): un
+       * test li confronta.
        */
       :root {
-        color-scheme: light dark;
+        color-scheme: light;
         --fondo: #ffffff;
-        --testo: #1e293b;
+        --testo: #0f172a;
         --tenue: #64748b;
         --bordo: #e2e8f0;
         --barra: #2563eb;
       }
 
-      @media (prefers-color-scheme: dark) {
-        :root {
-          --fondo: #0f172a;
-          --testo: #f1f5f9;
-          --tenue: #94a3b8;
-          --bordo: #1e293b;
-        }
+      /* `data-tema` lo decide `splash-page.js`, dalle preferenze. */
+      :root[data-tema="scuro"] {
+        color-scheme: dark;
+        --fondo: #0f172a;
+        --testo: #f1f5f9;
+        --tenue: #94a3b8;
+        --bordo: #334155;
       }
 
       * {
@@ -93,12 +99,24 @@
           transform: scaleX(1);
         }
       }
+
+      /* Senza animazione una barra ferma mentirebbe sull'avanzamento: resta
+         il suo spazio, così il testo non si sposta, e parla solo lo stato. */
+      @media (prefers-reduced-motion: reduce) {
+        .barra {
+          visibility: hidden;
+        }
+
+        .barra span {
+          animation: none;
+        }
+      }
     </style>
   </head>
   <body>
     <img src="../build/icon.png" alt="" />
     <h1>PDFix</h1>
     <div class="barra"><span></span></div>
-    <p id="stato">Avvio in corso…</p>
+    <p id="stato" role="status">Avvio in corso…</p>
   </body>
 </html>

@@ -11,8 +11,8 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { AFRelationship } from '@cantoo/pdf-lib'
 import { operationDescriptor } from '../catalog.js'
-import { loadDocument, PRODUCER, saveDocument } from '../pdf/document.js'
-import { applyPdfA, headerVersionFor } from '../pdf/pdfa.js'
+import { loadDocument, PRODUCER } from '../pdf/document.js'
+import { savePdfA } from '../pdf/pdfa.js'
 
 /** Parte dello standard: solo la 3 ammette allegati non PDF/A. */
 const PDFA_PART = 3
@@ -58,9 +58,8 @@ export default {
   ...operationDescriptor('attach'),
 
   async run({ files, output, params, onProgress }) {
-    const attachmentPath = params.file
-    const bytes = await readFile(attachmentPath)
-    const name = path.basename(attachmentPath)
+    const bytes = await readFile(params.file)
+    const name = path.basename(params.file)
 
     const document = await loadDocument(files[0])
     const date = new Date()
@@ -71,25 +70,14 @@ export default {
 
     await document.attach(bytes, name, {
       mimeType: mimeTypeOf(name),
-      description: String(params.descrizione ?? '').trim() || name,
+      description: params.descrizione.trim() || name,
       creationDate: date,
       modificationDate: date,
       afRelationship: relationshipOf(params.relazione),
     })
     onProgress?.({ index: 0, total: 1, file: files[0], pages: document.getPageCount() })
 
-    applyPdfA(document, {
-      title,
-      producer: PRODUCER,
-      creator: PRODUCER,
-      date,
-      part: PDFA_PART,
-      conformance: 'B',
-    })
-
-    const written = await saveDocument(document, output, {
-      headerVersion: headerVersionFor(PDFA_PART),
-    })
+    const written = await savePdfA(document, output, { title, date, part: PDFA_PART })
 
     return {
       output,

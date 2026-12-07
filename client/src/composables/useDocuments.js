@@ -40,8 +40,6 @@ export function useDocuments() {
   }
 
   const paths = computed(() => documents.value.map((document) => document.path))
-  const count = computed(() => documents.value.length)
-  const totalSize = computed(() => documents.value.reduce((sum, document) => sum + (document.size || 0), 0))
 
-  return { documents, add, remove, clear, replace, paths, count, totalSize }
+  return { documents, add, remove, clear, replace, paths }
 }

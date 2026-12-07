@@ -6,15 +6,25 @@
 
 import { ipcMain } from 'electron'
 import { OPTIONAL_OPERATIONS, OPERATIONS } from '../../core/catalog.js'
-import { SETTINGS_FIELDS, SETTINGS_SECTIONS, effectiveMemoryLimitMb } from '../lib/settings-schema.js'
+import {
+  APP_FEATURES,
+  SETTINGS_FIELDS,
+  SETTINGS_SECTIONS,
+  effectiveMemoryLimitMb,
+  rendererPatch,
+  rendererValues,
+} from '../lib/settings-schema.js'
 
 function snapshot(settings) {
-  const values = settings.all()
+  const values = rendererValues(settings.all())
   return {
     values,
     fields: SETTINGS_FIELDS,
     sections: SETTINGS_SECTIONS,
-    features: OPTIONAL_OPERATIONS.map(({ name, label, description }) => ({ name, label, description })),
+    features: [
+      ...OPTIONAL_OPERATIONS.map(({ name, label, description }) => ({ name, label, description })),
+      ...APP_FEATURES.map(({ name, kind, label, description }) => ({ name, kind, label, description })),
+    ],
     effectiveMemoryLimitMb: effectiveMemoryLimitMb(values),
   }
 }
@@ -30,14 +40,14 @@ export function registerSettingsHandlers({ settings, onChange }) {
   ipcMain.handle('settings:get', () => snapshot(settings))
 
   ipcMain.handle('settings:set', (_event, patch) => {
-    settings.set(patch ?? {})
-    onChange?.(settings.all())
+    settings.set(rendererPatch(patch))
+    onChange()
     return snapshot(settings)
   })
 
   ipcMain.handle('settings:reset', () => {
     settings.reset()
-    onChange?.(settings.all())
+    onChange()
     return snapshot(settings)
   })
 

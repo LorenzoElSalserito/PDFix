@@ -17,7 +17,7 @@ export default {
   async run({ files, output, params, onProgress }) {
     const document = await loadDocument(files[0])
     const entries = parseOutlineSpec(params.voci, document.getPageCount())
-    const written = writeOutline(document, entries, { open: Boolean(params.apri) })
+    const written = writeOutline(document, entries, { open: params.apri })
     onProgress?.({ index: 0, total: 1, file: files[0], pages: document.getPageCount() })
 
     const bytes = await saveDocument(document, output)
