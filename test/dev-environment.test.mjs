@@ -107,18 +107,26 @@ test('la suite e2e dai sorgenti non apre mai finestre sul display reale di Linux
   const { e2eCommand } = await import('../scripts/run-e2e.js')
   const env = { DISPLAY: ':0', WAYLAND_DISPLAY: 'wayland-0', PATH: '/usr/bin' }
 
-  const wrapped = e2eCommand({ platform: 'linux', env, xvfbRun: '/usr/bin/xvfb-run', args: ['e2e/shell.spec.js'] })
+  const node = '/opt/node/bin/node'
+  const cli = '/repo/node_modules/playwright/cli.js'
+  const wrapped = e2eCommand({ platform: 'linux', env, xvfbRun: '/usr/bin/xvfb-run', args: ['e2e/shell.spec.js'], node, cli })
   assert.equal(wrapped.command, '/usr/bin/xvfb-run')
-  assert.deepEqual(wrapped.args, ['-a', 'npx', 'playwright', 'test', 'e2e/shell.spec.js'])
+  assert.deepEqual(wrapped.args, ['-a', node, cli, 'test', 'e2e/shell.spec.js'])
   assert.equal(wrapped.env.WAYLAND_DISPLAY, undefined)
   assert.equal(wrapped.env.PDFIX_E2E_VIRTUAL, '1')
 
   // Già sotto display virtuale: niente secondo Xvfb.
-  const nested = e2eCommand({ platform: 'linux', env: { ...env, PDFIX_E2E_VIRTUAL: '1' }, xvfbRun: '/usr/bin/xvfb-run', args: [] })
-  assert.equal(nested.command, 'npx')
+  const nested = e2eCommand({ platform: 'linux', env: { ...env, PDFIX_E2E_VIRTUAL: '1' }, xvfbRun: '/usr/bin/xvfb-run', args: [], node, cli })
+  assert.equal(nested.command, node)
 
   assert.throws(() => e2eCommand({ platform: 'linux', env, xvfbRun: null, args: [] }), /xvfb-run non trovato/)
-  assert.equal(e2eCommand({ platform: 'win32', env, xvfbRun: null, args: [] }).command, 'npx')
+
+  // Su Windows niente `npx` (è `npx.cmd`, che spawnSync non avvia senza shell): Node e il cli.js di Playwright.
+  const windows = e2eCommand({ platform: 'win32', env, xvfbRun: null, args: ['--reporter=line'] })
+  assert.equal(windows.command, process.execPath)
+  assert.match(windows.args[0], /node_modules[\\/]playwright[\\/]cli\.js$/)
+  assert.ok(existsSync(windows.args[0]), 'il cli.js di Playwright esiste davvero')
+  assert.deepEqual(windows.args.slice(1), ['test', '--reporter=line'])
 
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
   assert.match(pkg.scripts['test:e2e'], /node scripts\/run-e2e\.js$/)
