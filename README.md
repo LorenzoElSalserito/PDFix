@@ -304,7 +304,7 @@ the version alone.
 
 ---
 
-## Licence
+## License
 
 GNU Affero General Public License v3.0 or later.
 Copyright © 2026 Lorenzo De Marco.

@@ -25,13 +25,14 @@
  */
 
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import {
   chooseSandbox,
   hostLayout,
   openArtifact,
+  removeScratch,
   sandboxArgs,
   virtualDisplayEnv,
   withoutHostPath,
@@ -135,7 +136,7 @@ function main() {
     let isolation = 'nessuno'
     if (options.isolated) {
       const scratch = mkdtempSync(path.join(tmpdir(), 'pdfix-isolated-'))
-      cleanup.push(() => rmSync(scratch, { recursive: true, force: true }))
+      cleanup.push(() => removeScratch(scratch))
       emptyPath = path.join(scratch, 'path-vuoto')
       const home = path.join(scratch, 'home')
       mkdirSync(emptyPath)

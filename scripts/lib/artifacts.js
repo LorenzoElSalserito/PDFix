@@ -122,7 +122,7 @@ export function openArtifact(artifactPath) {
     try {
       if (installed) uninstallNsis(root)
     } finally {
-      rmSync(workDir, { recursive: true, force: true })
+      removeScratch(workDir)
     }
   }
 
@@ -150,6 +150,29 @@ export function openArtifact(artifactPath) {
   }
 
   return { format, root, workDir, executable, close }
+}
+
+/**
+ * Toglie una cartella di lavoro temporanea.
+ *
+ * Su Windows un processo appena chiuso (l'eseguibile portable si estrae e
+ * rilancia un figlio) tiene aperti i suoi file ancora per qualche istante:
+ * `rmSync` fallisce con `ENOTEMPTY` o `EBUSY` anche se il collaudo è passato.
+ * Si riprova per qualche secondo. Se la cartella resta, è solo spazzatura in
+ * una cartella temporanea: lo si segnala, ma non si boccia l'artefatto.
+ *
+ * @param {string} dir
+ * @param {{ remove?: typeof rmSync, warn?: (message: string) => void }} [deps]
+ * @returns {boolean} `true` se la cartella è stata tolta
+ */
+export function removeScratch(dir, { remove = rmSync, warn = console.warn } = {}) {
+  try {
+    remove(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 500 })
+    return true
+  } catch (error) {
+    warn(`cartella temporanea non rimossa (${error.code ?? error.message}): ${dir}`)
+    return false
+  }
 }
 
 /**

@@ -70,6 +70,36 @@ async function riquadro(page) {
  */
 const tolleranza = (size, stage) => (2 * size.width) / stage.width
 
+/**
+ * Porta un elemento al centro della parte visibile del dialogo.
+ *
+ * Su finestre basse (i runner di macOS) il corpo del dialogo scorre e
+ * l'anteprima parte sotto il piè di pagina: `page.mouse` lavora sulle
+ * coordinate e non scorre da sé, quindi il gesto finirebbe sul piè di pagina.
+ */
+async function inVista(page, testId) {
+  await page.getByTestId(testId).evaluate((element) => element.scrollIntoView({ block: 'center', inline: 'center' }))
+}
+
+/** Riquadro della parte visibile del corpo del dialogo, in pixel della finestra. */
+async function corpoVisibile(page) {
+  return page.getByTestId('signature-stage').evaluate((stage) => {
+    let box = { top: 0, left: 0, right: innerWidth, bottom: innerHeight }
+    for (let node = stage.parentElement; node; node = node.parentElement) {
+      const style = getComputedStyle(node)
+      if (!/(auto|scroll|hidden)/.test(style.overflowY + style.overflowX)) continue
+      const rect = node.getBoundingClientRect()
+      box = {
+        top: Math.max(box.top, rect.top),
+        left: Math.max(box.left, rect.left),
+        right: Math.min(box.right, rect.right),
+        bottom: Math.min(box.bottom, rect.bottom),
+      }
+    }
+    return box
+  })
+}
+
 /** Trascina il riquadro della firma di uno scostamento in pixel. */
 async function trascina(page, dx, dy) {
   const overlay = await page.getByTestId('signature-overlay').boundingBox()
@@ -88,6 +118,7 @@ test('la firma finisce nel punto in cui e stata trascinata', async () => {
     const { page } = app
     await addFiles(page)
     await apriFirma(page)
+    await inVista(page, 'signature-overlay')
 
     const prima = await riquadro(page)
     // Lo scostamento è una frazione del foglio: su una finestra più piccola —
@@ -159,15 +190,17 @@ test('la maniglia ridimensiona la firma e il documento la riceve piu grande', as
     await addFiles(page)
     await apriFirma(page)
 
+    await inVista(page, 'signature-resize')
     const prima = await riquadro(page)
     const maniglia = await page.getByTestId('signature-resize').boundingBox()
+    const visibile = await corpoVisibile(page)
     await page.mouse.move(maniglia.x + maniglia.width / 2, maniglia.y + maniglia.height / 2)
     await page.mouse.down()
-    // Si tira fino all'angolo interno del foglio: dentro l'anteprima su
-    // qualunque dimensione di finestra, e la firma cresce di sicuro.
+    // Si tira verso l'angolo interno del foglio, ma senza uscire dalla parte
+    // visibile del dialogo: la firma cresce su qualunque dimensione di finestra.
     await page.mouse.move(
-      prima.stage.x + prima.stage.width - 2,
-      prima.stage.y + prima.stage.height - 2,
+      Math.min(prima.stage.x + prima.stage.width, visibile.right) - 2,
+      Math.min(prima.stage.y + prima.stage.height, visibile.bottom) - 2,
       { steps: 10 },
     )
     await page.mouse.up()

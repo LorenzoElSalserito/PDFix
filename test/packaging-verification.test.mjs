@@ -43,6 +43,7 @@ import {
   shellQuote,
   virtualDisplayEnv,
   withoutHostPath,
+  removeScratch,
 } from '../scripts/lib/artifacts.js'
 import { buildTmpDir, systemEnv } from '../scripts/lib/system.js'
 import { parseArgs as parseE2eArgs, suiteCommand } from '../scripts/run-packaged-e2e.js'
@@ -623,4 +624,23 @@ test('i temporanei della catena vanno su disco, non nel tmpfs di /tmp', () => {
   } finally {
     cleanup()
   }
+})
+
+test('la cartella temporanea si toglie con più tentativi, e se resta non boccia il collaudo', () => {
+  // Caso dei runner Windows: il portable appena chiuso tiene ancora aperti i suoi file.
+  const calls = []
+  assert.equal(removeScratch('C:/tmp/pdfix-portable-x', { remove: (dir, options) => calls.push({ dir, options }) }), true)
+  assert.equal(calls[0].options.recursive, true)
+  assert.ok(calls[0].options.maxRetries >= 10, 'riprova per qualche secondo')
+
+  const warnings = []
+  const busy = Object.assign(new Error('directory not empty'), { code: 'ENOTEMPTY' })
+  const removed = removeScratch('C:/tmp/pdfix-portable-y', {
+    remove: () => {
+      throw busy
+    },
+    warn: (message) => warnings.push(message),
+  })
+  assert.equal(removed, false)
+  assert.match(warnings[0], /ENOTEMPTY.*pdfix-portable-y/)
 })
