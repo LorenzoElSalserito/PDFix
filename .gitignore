@@ -16,8 +16,9 @@ coverage/
 # Stato locale della pipeline di release
 scripts/.release-pending.json
 
-# Pianificazione interna, non fa parte della distribuzione
+# Documentazione interna di progetto: resta solo in locale
 PLAN.md
+/docs/
 
 # IDE ed editor
 # Le configurazioni di avvio restano versionate: sono i pulsanti di esecuzione
