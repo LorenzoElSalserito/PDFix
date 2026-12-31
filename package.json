@@ -29,7 +29,7 @@
     "start": "npm run build && electron .",
     "icons": "node scripts/generate-icons.js",
     "test:unit": "vitest run --config vitest.config.js",
-    "test:core": "node --test test/",
+    "test:core": "cd test && node --test",
     "test:e2e": "npm run build && node scripts/run-e2e.js",
     "test:e2e:packaged": "node scripts/run-packaged-e2e.js",
     "test:e2e:appimage": "node scripts/run-packaged-e2e.js --appimage",

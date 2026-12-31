@@ -33,7 +33,8 @@ test('acceso nelle preferenze, un assistente unisce due PDF della cartella apert
     await page.getByTestId('assistants-copy').click()
     await expect(page.getByTestId('assistants-copy')).toHaveText('Copiata')
     const config = await app.evaluate(({ clipboard }) => clipboard.readText())
-    expect(config).toBe(await page.getByTestId('assistants-config').textContent())
+    // Gli appunti di Windows scrivono gli a capo come CR LF.
+    expect(config.replaceAll('\r\n', '\n')).toBe(await page.getByTestId('assistants-config').textContent())
     await page.getByTestId('settings-save').click()
     await expect(page.getByTestId('settings-dialog')).toHaveCount(0)
 

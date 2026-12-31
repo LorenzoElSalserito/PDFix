@@ -1,6 +1,6 @@
 /**
  * Test del motore PDF: registro delle operazioni, unione, conversione PDF/A e
- * generazione del profilo ICC. Eseguibili con `node --test test/`.
+ * generazione del profilo ICC. Eseguibili con `npm run test:core`.
  */
 
 import test from 'node:test'
