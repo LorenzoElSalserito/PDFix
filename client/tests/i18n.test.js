@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { LANGUAGES, createTranslator, dictionaries, resolveLanguage } from '../src/i18n/index.js'
 import { OPERATIONS, OPERATION_GROUPS } from '../../core/catalog.js'
+import { formatErrorMessage } from '../../core/errors.js'
 import { SETTINGS_FIELDS, SETTINGS_SECTIONS } from '../../electron/lib/settings-schema.js'
 import { GROUP_ICONS, GROUP_ORDER } from '../src/lib/groups.js'
 import { useI18n } from '../src/composables/useI18n.js'
@@ -56,6 +57,18 @@ describe('traduttore', () => {
     // Un segnaposto senza valore resta visibile invece di sparire in silenzio.
     expect(t('files.title')).toBe('File caricati ({count})')
     expect(t('chiave.assente', 'Riserva {n}', { n: 1 })).toBe('Riserva 1')
+  })
+
+  it('con una sola pagina usa il singolare, nell interfaccia e nel motore', () => {
+    const it_ = createTranslator('it')
+    const en = createTranslator('en')
+    expect(it_('status.pages', { count: 1 })).toBe('1 pagina')
+    expect(en('status.pages', { count: 1 })).toBe('1 page')
+    expect(en('status.pages', { count: 2 })).toBe('2 pages')
+    expect(en('files.title', { count: 1 })).toBe('Files loaded (1)')
+    const parametri = { page: 9, count: 1 }
+    expect(formatErrorMessage('pages.outOfRange', parametri)).toBe('Pagina 9 inesistente: il documento ha 1 pagina.')
+    expect(it_('errors.pages.outOfRange', parametri)).toBe(formatErrorMessage('pages.outOfRange', parametri))
   })
 
   it('usa gli stessi segnaposto in entrambe le lingue', () => {

@@ -55,14 +55,23 @@ export async function loadDocument(filePath, { password } = {}) {
   } catch {
     throw engineError('files.unreadable', { path: filePath })
   }
+  let document
   try {
-    return await PDFDocument.load(bytes, {
+    document = await PDFDocument.load(bytes, {
       updateMetadata: false,
       ...(password ? { password } : {}),
     })
   } catch (error) {
     throw describeLoadError(filePath, error)
   }
+  // La libreria apre anche un file senza catalogo o senza pagine e si ferma
+  // solo quando servono, con un errore scritto per chi sviluppa.
+  try {
+    document.getPageCount()
+  } catch {
+    throw engineError('pdf.corrupted', { path: filePath })
+  }
+  return document
 }
 
 /** Crea un documento vuoto con i metadati di base gia' impostati. */

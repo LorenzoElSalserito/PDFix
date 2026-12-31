@@ -301,6 +301,24 @@ describe('App', () => {
     expect(wrapper.find('[data-testid="operation-dialog"]').exists()).toBe(false)
   })
 
+  it('un documento aperto dal sistema aspetta che la finestra dei parametri si chiuda', async () => {
+    const { wrapper, bridge, listeners } = await mountApp()
+    await addTwoFiles(wrapper)
+    await wrapper.get('[data-testid="remove-file"]').trigger('click')
+    await wrapper.get('[data-testid="action-extract"]').trigger('click')
+    expect(wrapper.find('[data-testid="operation-dialog"]').exists()).toBe(true)
+
+    bridge.launchedFiles.mockResolvedValueOnce([{ path: '/tmp/nuovo.pdf', name: 'nuovo.pdf', size: 10 }])
+    listeners.launched.forEach((listener) => listener())
+    await flushPromises()
+    // La finestra vale per il documento già scelto: un altro cambierebbe ciò che si sta per confermare.
+    expect(wrapper.text()).not.toContain('nuovo.pdf')
+
+    await wrapper.get('[data-testid="operation-cancel"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('nuovo.pdf')
+  })
+
   it('mostra l icona dell applicazione nell intestazione', async () => {
     const { wrapper } = await mountApp()
     const icon = wrapper.get('[data-testid="app-icon"]')

@@ -12,7 +12,7 @@ library: you install it, you open it, it works.
 <br clear="left" />
 
 Available for **Windows** (installer or portable), **macOS** (Intel and Apple
-Silicon) and **Linux** (AppImage, `.deb`, `.rpm` and Snap), in **English** and
+Silicon) and **Linux** (AppImage, `.deb` and `.rpm`), in **English** and
 **Italian**.
 
 ---
@@ -81,11 +81,10 @@ PDF/A-1b file straight away.
 | System | File | How |
 |---|---|---|
 | Windows | `pdfix_vX.Y.Z_x64_setup.exe` | Installer for your user account, no administrator rights: pick the folder, get Start menu and desktop shortcuts, uninstall from *Settings → Apps*. |
-| Windows | `pdfix_vX.Y.Z_x64_portable.exe` | Portable: run it, no installation. Nothing is written outside the app folder and `%TEMP%`. |
+| Windows | `pdfix_vX.Y.Z_x64_portable.exe` | Portable: run it, no installation. Your settings are kept in `%APPDATA%\PDFix`, temporary files in `%TEMP%`. |
 | macOS | `pdfix_vX.Y.Z_arm64.dmg` / `_x64.dmg` | Open the disk image and drag PDFix into Applications. |
 | Debian / Ubuntu | `pdfix_vX.Y.Z_amd64.deb` | `sudo apt install ./pdfix_vX.Y.Z_amd64.deb` |
 | Fedora / RHEL / openSUSE | `pdfix_vX.Y.Z_x86_64.rpm` | `sudo dnf install ./pdfix_vX.Y.Z_x86_64.rpm` (openSUSE: `sudo zypper install ./…`) |
-| Snap | `pdfix_vX.Y.Z_amd64.snap` | `sudo snap install --dangerous ./pdfix_vX.Y.Z_amd64.snap` |
 | Any Linux | `pdfix_vX.Y.Z_x86_64.AppImage` | `chmod +x`, then run it. |
 
 The macOS packages are not signed: if macOS refuses to open PDFix the first
@@ -100,7 +99,8 @@ warming up its engine, and the main window opens as soon as everything is ready.
 
 1. **Add files** — click the drop area (or reach it with <kbd>Tab</kbd> and
    press <kbd>Enter</kbd>), drag files onto it, or press
-   <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>O</kbd>.
+   <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>O</kbd>. On Linux you can also right-click
+   a PDF in the file manager and open it with PDFix.
 2. **Put them in order** — drag the handle on the left of each row, or focus
    the handle and use the arrow keys (<kbd>Alt</kbd>+arrows work from anywhere
    on the row). Remove a file with the ✕, or empty the list
@@ -176,6 +176,7 @@ Open them with the gear button or <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>,</kbd>.
 | **PDF/A by default** | Pre-selects PDF/A conversion at startup. |
 | **Remember last folder** | Open and save dialogs start where you left off. |
 | **Features** | Switch off the commands you never use: they disappear from the toolbar. The document viewer can be switched off here too. |
+| **AI assistants** | Let an assistant on this computer use PDFix on the folders you choose. Off by default: see [Using PDFix from an AI assistant](#using-pdfix-from-an-ai-assistant). |
 
 “Measure real limit” runs a real processing job and reports the memory ceiling
 actually in force — handy when a big document fails and you want to know
@@ -183,6 +184,30 @@ whether raising the limit will help.
 
 The window works from 800×600 up to 4K, and your settings are remembered
 between sessions.
+
+---
+
+## Using PDFix from an AI assistant
+
+Claude, Codex, Gemini and other assistants that speak MCP (Model Context
+Protocol) can use PDFix on your files: “merge the three quotes in this folder”,
+“which of these forms are still empty?”.
+
+1. In **Settings → AI assistants**, choose what an assistant can do: read
+   documents, or also create new ones.
+2. Add the folders to open. Outside them an assistant neither reads nor writes.
+3. Pick your assistant, copy the configuration, save, and paste it where the
+   settings say.
+
+- It is **off** until you turn it on, and the assistant starts PDFix by itself:
+  no port is opened and PDFix still makes no network connection.
+- The result is always a **new file**: originals are never changed.
+- Passwords, certificates and signatures are not available to assistants.
+- What an assistant reads reaches the company that runs it. Open only the
+  folders you want to share.
+
+The portable Windows version cannot be connected: use the
+installer, the AppImage, the `.deb`, the `.rpm` or the macOS app.
 
 ---
 
@@ -256,12 +281,12 @@ the final artifact before it counts as ready:
 
 | Command | Builds | Certified by |
 |---|---|---|
-| `npm run package:linux` | AppImage, `.deb`, `.rpm`, Snap | the same command, locally (and in CI) |
+| `npm run package:linux` | AppImage, `.deb`, `.rpm` | the same command, locally (and in CI) |
 | `npm run package:win` | NSIS installer + portable `.exe` (x64) | the *Release* workflow on GitHub Actions |
 | `npm run package:mac` | `.dmg` + `.zip`, x64 and arm64 (macOS only) | the *Release* workflow on GitHub Actions |
 
 `npm run package:linux` is a single command that builds **and** certifies:
-format checks (`verify:artifacts`, `verify:deb`, `verify:rpm`, snap image),
+format checks (`verify:artifacts`, `verify:deb`, `verify:rpm`),
 the bundled runtimes started from a relocated copy with the host `PATH`
 disabled inside a `bwrap` sandbox (`smoke:packaged`), the full end-to-end suite
 on the extracted payload of every format, isolated the same way and always
@@ -271,18 +296,12 @@ already in `release/`. Temporary files go to `~/.cache/pdfix-build/tmp`
 (override with `PDFIX_BUILD_TMPDIR`), because `/tmp` is often a small tmpfs.
 
 Linux host tools: `fakeroot`, `dpkg-dev`, `rpm`, `cpio`, `squashfs-tools`,
-`xvfb`; `bubblewrap` for the sandbox (without it the checks still run, with the
-host `PATH` disabled only) and optionally `lintian`:
+`xvfb`, `binutils`, `appstream`, `desktop-file-utils`; `bubblewrap` for the
+sandbox (without it the checks still run, with the host `PATH` disabled only)
+and optionally `lintian`:
 
 ```bash
-sudo apt install fakeroot dpkg-dev rpm cpio squashfs-tools xvfb bubblewrap lintian
-```
-
-On a machine shared with other heavy jobs, run the chain under the machine's
-job guard, if it has one:
-
-```bash
-heavy-guard run pdfix-package -- npm run package:linux
+sudo apt install fakeroot dpkg-dev rpm cpio squashfs-tools xvfb bubblewrap lintian binutils appstream desktop-file-utils
 ```
 
 Windows and macOS are certified only by CI: the *Release* workflow installs the

@@ -7,6 +7,7 @@
  */
 
 import os from 'node:os'
+import path from 'node:path'
 import { OPTIONAL_OPERATIONS } from '../../core/catalog.js'
 import { LANGUAGES } from './strings.js'
 import { defaultDonationAppeal, normalizeDonationAppeal } from './donation-appeal.js'
@@ -142,6 +143,16 @@ export const APP_FEATURES = [
   },
 ]
 
+/** Che cosa può fare un assistente IA: niente, leggere, leggere e creare file nuovi. */
+const ASSISTANT_ACCESS = ['off', 'read', 'write']
+
+/** Percorsi completi, ciascuno una volta sola. */
+function normalizeFolders(value) {
+  if (!Array.isArray(value)) return []
+  const folders = value.filter((folder) => typeof folder === 'string' && path.isAbsolute(folder)).map((folder) => path.resolve(folder))
+  return [...new Set(folders)]
+}
+
 /** Tutte le funzionalità attivabili: operazioni opzionali e funzioni dell'app. */
 export const TOGGLEABLE_FEATURES = [...OPTIONAL_OPERATIONS, ...APP_FEATURES]
 
@@ -158,7 +169,7 @@ export function defaultFeatures() {
  */
 export function defaultSettings() {
   const values = Object.fromEntries(SETTINGS_FIELDS.map((field) => [field.key, field.default]))
-  return { ...values, features: defaultFeatures(), lastFolder: null, donationAppeal: defaultDonationAppeal() }
+  return { ...values, features: defaultFeatures(), assistantAccess: 'off', assistantFolders: [], lastFolder: null, donationAppeal: defaultDonationAppeal() }
 }
 
 function clampNumber(value, field, fallback) {
@@ -201,6 +212,9 @@ export function normalizeSettings(input) {
     }
   }
 
+  if (ASSISTANT_ACCESS.includes(source.assistantAccess)) result.assistantAccess = source.assistantAccess
+  result.assistantFolders = normalizeFolders(source.assistantFolders)
+
   if (typeof source.lastFolder === 'string' && source.lastFolder.trim() !== '') {
     result.lastFolder = source.lastFolder
   }
@@ -218,12 +232,17 @@ export function normalizeSettings(input) {
  * ha quindi una copia che può essere vecchia — la finestra delle preferenze
  * rimanda tutti i valori che ha caricato — e non deve poterla riscrivere.
  *
+ * Le cartelle aperte agli assistenti le sceglie la persona nella finestra di
+ * sistema: qui passano solo quelle che il main riconosce.
+ *
  * @param {unknown} patch
+ * @param {(folder: string) => boolean} [isChosenFolder]
  * @returns {object}
  */
-export function rendererPatch(patch) {
+export function rendererPatch(patch, isChosenFolder = () => false) {
   if (!patch || typeof patch !== 'object') return {}
   const { lastFolder: _folder, donationAppeal: _appeal, ...rest } = patch
+  if (Array.isArray(rest.assistantFolders)) rest.assistantFolders = rest.assistantFolders.filter(isChosenFolder)
   return rest
 }
 

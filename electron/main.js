@@ -14,6 +14,7 @@ import { createSettingsStore } from './lib/settings.js'
 import { rendererValues, zoomFactorOf } from './lib/settings-schema.js'
 import { createEngineClient } from './lib/engine-client.js'
 import { createDocumentRegistry } from './lib/document-registry.js'
+import { launchedFiles } from './lib/launch-files.js'
 import { installContentSecurityPolicy } from './lib/web-security.js'
 import { isDarkTheme, windowBackground } from './lib/appearance.js'
 import { createMainWindow } from './lib/window.js'
@@ -58,17 +59,30 @@ const engine = createEngineClient({
 })
 
 const documents = createDocumentRegistry()
+/** Cartelle scelte in questa sessione per gli assistenti IA. */
+const assistantFolders = createDocumentRegistry()
+
+/** Documenti con cui il sistema ha aperto PDFix, finché l'interfaccia non li ritira. */
+const launched = launchedFiles(process.argv, process.cwd())
 
 const devServerUrl = process.env.PDFIX_DEV_SERVER_URL
 
 /** Il tema in vigore è scuro? «sistema» lo chiede al sistema operativo. */
 const prefersDark = () => isDarkTheme(settings.all().theme, nativeTheme.shouldUseDarkColors)
 
-app.on('second-instance', () => {
+function receive(files) {
+  launched.push(...files)
   const window = getWindow()
   if (!window) return
+  if (files.length > 0) window.webContents.send('files:launched')
   if (window.isMinimized()) window.restore()
   window.focus()
+}
+app.on('second-instance', (_event, argv, cwd) => receive(launchedFiles(argv, cwd)))
+// macOS non passa i documenti come argomenti, nemmeno al primo avvio.
+app.on('open-file', (event, file) => {
+  event.preventDefault()
+  receive(launchedFiles([file], '/'))
 })
 
 // La finestra principale è visibile, splash concluso: l'invito mensile aspetta questo.
@@ -91,6 +105,8 @@ app.whenReady().then(() => {
     settings,
     engine,
     documents,
+    takeLaunchedFiles: () => launched.splice(0),
+    assistantFolders,
     whenWindowShown: () => windowShown,
     onViewerPresence: (open) => {
       viewerOpen = open

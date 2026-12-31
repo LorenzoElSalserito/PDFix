@@ -122,6 +122,7 @@ export async function pageCountOf(filePath) {
  * @param {string} [options.paramFile]   file restituito ai parametri che ne chiedono uno
  * @param {string} [options.dropDir]     cartella su cui risolvere i file trascinati
  * @param {string} [options.userDataDir] cartella preferenze da riusare fra due avvii
+ * @param {string[]} [options.args]      argomenti del comando, come i documenti di «Apri con»
  * @param {Record<string, string>} [options.env] variabili d'ambiente in più
  */
 /**
@@ -148,6 +149,7 @@ export async function launchApp({
   dropDir,
   userDataDir,
   splashMs = 0,
+  args = [],
   env = {},
 } = {}) {
   const dataDir = userDataDir ?? mkdtempSync(path.join(tmpdir(), 'pdfix-e2e-'))
@@ -157,7 +159,7 @@ export async function launchApp({
     // L'eseguibile impacchettato, se indicato, permette di eseguire la stessa
     // suite contro l'artefatto di release invece che sui sorgenti.
     ...(process.env.PDFIX_E2E_EXECUTABLE ? { executablePath: process.env.PDFIX_E2E_EXECUTABLE } : {}),
-    args: process.env.PDFIX_E2E_EXECUTABLE ? [] : [repoRoot],
+    args: process.env.PDFIX_E2E_EXECUTABLE ? args : [repoRoot, ...args],
     env: {
       ...process.env,
       PDFIX_USER_DATA: dataDir,

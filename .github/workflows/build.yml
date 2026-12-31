@@ -42,12 +42,12 @@ jobs:
           node-version: '20'
           cache: npm
 
-      # Xvfb per la finestra di Electron; gli strumenti Debian e Snap perche' la
+      # Xvfb per la finestra di Electron; gli strumenti Debian perche' la
       # suite di packaging giri davvero, invece di escludersi da sola.
       - name: Display virtuale e strumenti di packaging
         run: |
           sudo apt-get update
-          sudo apt-get install --no-install-recommends -y xvfb fakeroot dpkg-dev squashfs-tools
+          sudo apt-get install --no-install-recommends -y xvfb fakeroot dpkg-dev
 
       - run: npm ci
 
@@ -93,14 +93,15 @@ jobs:
           cache: npm
 
       # `fakeroot` e `dpkg-dev` ricostruiscono il .deb conforme, `rpm` e `cpio`
-      # costruiscono e aprono il .rpm, `squashfs-tools` ripara e apre lo snap,
+      # costruiscono e aprono il .rpm,
       # `lintian` da' i controlli informativi, `xvfb` il display delle suite e2e,
-      # `bubblewrap` la sandbox in cui girano i collaudi sui pacchetti.
+      # `bubblewrap` la sandbox in cui girano i collaudi sui pacchetti; `binutils`,
+      # `appstream` e `desktop-file-utils` controllano le norme delle distribuzioni.
       - name: Strumenti di packaging e certificazione (Linux)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install --no-install-recommends -y fakeroot dpkg-dev lintian rpm cpio squashfs-tools xvfb bubblewrap
+          sudo apt-get install --no-install-recommends -y fakeroot dpkg-dev lintian rpm cpio xvfb bubblewrap binutils appstream desktop-file-utils
 
       # Ubuntu 24.04 limita i namespace utente non privilegiati tramite
       # AppArmor: senza questo bwrap non crea la sandbox, e con
@@ -112,7 +113,7 @@ jobs:
       - run: npm ci
 
       # Un solo comando, lo stesso che si lancia in locale: build, verifica dei
-      # formati, certificazione di .deb, .rpm e snap, runtime inclusi dopo la
+      # formati, certificazione di .deb e .rpm, runtime inclusi dopo la
       # rilocazione con PATH disattivato in bwrap, suite e2e isolata sul payload
       # di ogni formato, versione invariata.
       - name: Build Linux certificata
@@ -182,15 +183,39 @@ jobs:
             release/*.deb
             release/*.rpm
             release/*.AppImage
-            release/*.snap
             release/*.exe
             release/*.dmg
             release/*.zip
 
+  installed:
+    name: Installa e avvia il .deb
+    needs: package
+    # Ubuntu 24.04 lascia isolare i processi solo ai programmi con un profilo AppArmor.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: pdfix-linux
+          path: release
+
+      - name: Installa, avvia e rimuovi PDFix
+        run: |
+          sudo apt-get update && sudo apt-get install -y xvfb
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
+          xvfb-run -a node scripts/smoke-installed-deb.js
+
   release:
     name: Pubblicazione su GitHub
     if: startsWith(github.ref, 'refs/tags/')
-    needs: package
+    needs: [package, installed]
     runs-on: ubuntu-latest
     permissions:
       contents: write

@@ -18,7 +18,7 @@ export default {
   async inspect({ files }) {
     const document = await loadDocument(files[0])
     const { fields } = readForm(document)
-    const fillable = fields.map(describeField).filter((field) => field.type !== 'altro')
+    const fillable = fields.map(describeField).filter((field) => field.type !== 'other')
     if (fillable.length === 0) throw engineError('form.onlyUnfillable')
     return fillable.map(fieldParam)
   },

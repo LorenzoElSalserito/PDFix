@@ -1,5 +1,5 @@
 <template>
-  <section class="mt-8" data-testid="action-bar">
+  <section ref="root" class="mt-8" data-testid="action-bar">
     <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
       <nav class="flex flex-wrap items-center gap-1" data-testid="action-groups" :aria-label="t('actions.title')">
         <button
@@ -92,6 +92,13 @@
       </button>
     </div>
 
+    <!-- Visibile a tutti: un comando disattivato non riceve né il focus né il tocco. -->
+    <ul v-if="unavailable.length > 0" data-testid="action-reasons" class="mt-3 space-y-1 text-xs text-ink-muted">
+      <li v-for="item in unavailable" :key="item.reason">
+        <span class="font-medium text-ink">{{ item.commands }}.</span> {{ item.reason }}
+      </li>
+    </ul>
+
     <p v-if="operations.length === 0" class="mt-4 text-sm text-warn-ink" data-testid="no-operations">
       {{ t('actions.none') }}
     </p>
@@ -99,7 +106,7 @@
 </template>
 
 <script setup>
-import { computed, ref, useId, watch } from 'vue'
+import { computed, nextTick, ref, useId, watch } from 'vue'
 import { isRunnable, unavailableReason } from '../composables/useOperations.js'
 import { GROUP_ICONS, groupOf, groupsPresentIn } from '../lib/groups.js'
 import { useI18n } from '../composables/useI18n.js'
@@ -114,7 +121,7 @@ const props = defineProps({
 
 defineEmits(['run', 'update:pdfa'])
 
-const { t } = useI18n()
+const { t, language } = useI18n()
 const pdfaHintId = useId()
 
 /** Scheda selezionata: `all` mostra l'intero catalogo attivo. */
@@ -143,6 +150,39 @@ const visible = computed(() =>
   active.value === ALL
     ? props.operations
     : props.operations.filter((operation) => groupOf(operation) === active.value),
+)
+
+/** Oltre questo numero di comandi con lo stesso motivo, si dice quanti sono. */
+const MAX_NAMED = 3
+
+/** Motivi dei comandi in grigio, ognuno detto una volta sola. */
+const unavailable = computed(() => {
+  const byReason = new Map()
+  for (const operation of visible.value) {
+    const reason = unavailableReason(operation, props.documents, t)
+    if (reason) byReason.set(reason, [...(byReason.get(reason) ?? []), label(operation)])
+  }
+  const list = new Intl.ListFormat(language.value, { type: 'conjunction' })
+  return [...byReason].map(([reason, names]) => ({
+    reason,
+    commands: names.length > MAX_NAMED ? t('actions.greyed', { count: names.length }) : list.format(names),
+  }))
+})
+
+/** Il comando premuto si disattiva mentre lavora e perde il focus: alla fine lo riprende. */
+const root = ref(null)
+let pressed = ''
+watch(
+  () => props.busy,
+  async (busy) => {
+    if (busy) {
+      pressed = props.runningOperation
+      return
+    }
+    await nextTick()
+    if (globalThis.document.activeElement !== globalThis.document.body) return
+    root.value?.querySelector(`[data-testid="action-${pressed}"]`)?.focus({ preventScroll: true })
+  },
 )
 
 // Disattivare le funzionalità di un gruppo dalle preferenze può far sparire la

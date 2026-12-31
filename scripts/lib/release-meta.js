@@ -42,6 +42,7 @@ export const paths = {
   iconIcns: path.join(repoRoot, 'build', 'icon.icns'),
   rendererIndex: path.join(repoRoot, 'dist', 'renderer', 'index.html'),
   engineBundle: path.join(repoRoot, 'dist', 'engine', 'engine.cjs'),
+  assistantServer: path.join(repoRoot, 'dist', 'mcp', 'pdfix-mcp.cjs'),
   release: path.join(repoRoot, 'release'),
 }
 
@@ -71,7 +72,6 @@ export const TARGET_SUFFIXES = {
   deb: '.deb',
   rpm: '.rpm',
   AppImage: '.AppImage',
-  snap: '.snap',
   nsis: '_setup.exe',
   portable: '_portable.exe',
   dmg: '.dmg',

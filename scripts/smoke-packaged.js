@@ -14,7 +14,9 @@
  *  2. sotto Linux, `ldd` sull'eseguibile e sulle librerie incluse: nessuna
  *     dipendenza introvabile;
  *  3. avvia il motore impacchettato con il Node di Electron e gli fa produrre
- *     un PDF/A (`lib/engine-smoke.cjs`), con il PATH disattivato.
+ *     un PDF/A (`lib/engine-smoke.cjs`), con il PATH disattivato;
+ *  4. avvia allo stesso modo il server per gli assistenti IA e gli fa unire due
+ *     documenti (`lib/assistant-smoke.cjs`).
  *
  * L'interfaccia la prova la suite e2e (`run-packaged-e2e.js`): questo è il
  * controllo che dice in pochi secondi, e con un messaggio chiaro, se il
@@ -29,8 +31,9 @@ import { chooseSandbox, hostLayout, openArtifact, sandboxArgs, withoutHostPath }
 import { currentVersion, isEntrypoint, paths, pickArtifact, readJson } from './lib/release-meta.js'
 import { resolveCommand, systemEnv } from './lib/system.js'
 
-const DRIVER = path.join(paths.root, 'scripts', 'lib', 'engine-smoke.cjs')
+const DRIVERS = path.join(paths.root, 'scripts', 'lib')
 const FIXTURES = ['sample1.pdf', 'sample2.pdf'].map((name) => path.join(paths.root, 'test', 'fixtures', name))
+const ASSISTANT_CLIENT = path.join(paths.root, 'test', 'mcp-client.cjs')
 const SHARED_LIBRARY = /\.so(\.\d+)*$/
 
 /**
@@ -63,6 +66,12 @@ export function smokeProblems(report, outputHead) {
   if (result.pdfa !== true) problems.push('il risultato non è dichiarato PDF/A')
   if (!outputHead.startsWith('%PDF-1.4')) problems.push('il file prodotto non ha l\'intestazione %PDF-1.4 del PDF/A-1b')
   return problems
+}
+
+/** Problemi nell'esito della prova del server per gli assistenti. */
+export function assistantProblems(report) {
+  if (!report) return ['nessun report: il server per gli assistenti non è partito']
+  return report.ok ? [] : [`server per gli assistenti: ${report.error ?? 'errore sconosciuto'}`]
 }
 
 /**
@@ -119,14 +128,17 @@ function readHead(file, bytes = 16) {
   }
 }
 
-function runEngineSmoke(opened, { sandbox }) {
-  const smokeDir = path.join(opened.workDir, 'prova motore')
+/**
+ * Esegue uno dei programmi di prova con l'eseguibile del pacchetto, in una
+ * cartella propria che contiene i documenti e ciò che gli serve.
+ */
+function runDriver(opened, { sandbox, name, folder, files = [], readOnly = [] }) {
+  const workDir = path.join(opened.workDir, folder)
   const emptyDir = path.join(opened.workDir, 'path-vuoto')
-  mkdirSync(smokeDir, { recursive: true })
+  mkdirSync(workDir, { recursive: true })
   mkdirSync(emptyDir, { recursive: true })
-  for (const fixture of FIXTURES) copyFileSync(fixture, path.join(smokeDir, path.basename(fixture)))
-  const driver = path.join(smokeDir, path.basename(DRIVER))
-  copyFileSync(DRIVER, driver)
+  for (const file of [path.join(DRIVERS, name), ...FIXTURES, ...files]) copyFileSync(file, path.join(workDir, path.basename(file)))
+  const driver = path.join(workDir, name)
 
   const options = { encoding: 'utf8', timeout: 180_000 }
   const result = sandbox
@@ -135,30 +147,40 @@ function runEngineSmoke(opened, { sandbox }) {
         [
           ...sandboxArgs({
             layout: hostLayout(),
-            readOnly: [opened.root],
-            readWrite: [smokeDir],
-            setenv: { PATH: emptyDir, HOME: smokeDir, ELECTRON_RUN_AS_NODE: '1' },
+            readOnly: [opened.root, ...readOnly],
+            readWrite: [workDir],
+            setenv: { PATH: emptyDir, HOME: workDir, ELECTRON_RUN_AS_NODE: '1' },
           }),
           '--',
           opened.executable,
           driver,
-          smokeDir,
+          workDir,
         ],
         options,
       )
-    : spawnSync(opened.executable, [driver, smokeDir], {
+    : spawnSync(opened.executable, [driver, workDir], {
         ...options,
         env: withoutHostPath({ ...process.env, ELECTRON_RUN_AS_NODE: '1' }, emptyDir),
       })
   if (result.error) throw result.error
+  return { workDir, output: `${result.stdout}\n${result.stderr}`.trim() }
+}
 
-  const reportPath = path.join(smokeDir, 'report.json')
-  const report = existsSync(reportPath) ? JSON.parse(readFileSync(reportPath, 'utf8')) : null
-  const problems = smokeProblems(report, readHead(path.join(smokeDir, 'risultato.pdf')))
-  if (problems.length > 0 && (result.stderr || result.stdout)) {
-    problems.push(`output del processo:\n${`${result.stdout}\n${result.stderr}`.trim()}`)
-  }
-  return { problems, electron: report?.electron }
+const readReport = (file) => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null)
+const withOutput = (problems, output) => (problems.length > 0 && output ? [...problems, `output del processo:\n${output}`] : problems)
+
+function runEngineSmoke(opened, { sandbox }) {
+  const { workDir, output } = runDriver(opened, { sandbox, name: 'engine-smoke.cjs', folder: 'prova motore' })
+  const report = readReport(path.join(workDir, 'report.json'))
+  const problems = smokeProblems(report, readHead(path.join(workDir, 'risultato.pdf')))
+  return { problems: withOutput(problems, output), electron: report?.electron }
+}
+
+function runAssistantSmoke(opened, { sandbox }) {
+  // Il lanciatore dell'AppImage è uno script: gli servono `bash` e i comandi di base.
+  const readOnly = existsSync(path.join(path.dirname(opened.executable), 'AppRun')) ? ['/usr/bin'] : []
+  const { workDir, output } = runDriver(opened, { sandbox, name: 'assistant-smoke.cjs', folder: 'prova assistente', files: [ASSISTANT_CLIENT], readOnly })
+  return withOutput(assistantProblems(readReport(path.join(workDir, 'assistente.json'))), output)
 }
 
 function main(argv) {
@@ -192,13 +214,13 @@ function main(argv) {
     try {
       const problems = process.platform === 'linux' ? lddProblems(opened.executable) : []
       const engine = runEngineSmoke(opened, { sandbox })
-      problems.push(...engine.problems)
+      problems.push(...engine.problems, ...runAssistantSmoke(opened, { sandbox }))
       if (problems.length > 0) {
         failures++
         console.error(`✗ ${name}\n  - ${problems.join('\n  - ')}`)
       } else {
         const isolation = sandbox ? 'bwrap senza rete, PATH disattivato' : 'PATH disattivato'
-        console.log(`✓ ${name}: motore su Electron ${engine.electron}, PDF/A prodotto (${isolation})`)
+        console.log(`✓ ${name}: motore su Electron ${engine.electron}, PDF/A prodotto, server per gli assistenti (${isolation})`)
       }
     } finally {
       opened.close()

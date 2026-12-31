@@ -723,6 +723,7 @@ export const OPERATIONS = [
     forcesPdfA: false,
     defaultFileName: 'documento_metadati.pdf',
     optional: true,
+    inspect: true,
     params: [
       { key: 'title', type: 'text', label: 'Titolo', default: '', placeholder: 'Titolo del documento' },
       { key: 'author', type: 'text', label: 'Autore', default: '', placeholder: 'Nome e cognome' },

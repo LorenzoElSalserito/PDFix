@@ -7,14 +7,14 @@
  *
  *   npm run package:linux                               # build + certificazione
  *   npm run certify:linux                               # solo certificazione di release/
- *   heavy-guard run pdfix-package -- npm run package:linux   # su una macchina condivisa
  *
  * Passi, nell'ordine (il primo che fallisce ferma la catena):
  *  1. icone, build e guardia di coerenza (`package:prepare`);
  *  2. electron-builder per i target Linux del manifesto; l'hook
- *     `afterAllArtifactBuild` rende conforme il .deb e ripara lo snap;
+ *     `afterAllArtifactBuild` rende conforme il .deb;
  *  3. ogni formato dichiarato è stato prodotto (`verify:artifacts`);
- *  4. certificazione di .deb, .rpm e snap;
+ *  4. certificazione di .deb e .rpm, e norme delle distribuzioni
+ *     (`verify:linux`);
  *  5. runtime inclusi: rilocazione, PATH disattivato, sandbox bwrap
  *     (`smoke:packaged`);
  *  6. suite e2e completa sul payload di ogni formato, isolata allo stesso modo
@@ -24,7 +24,7 @@
  *
  * I temporanei vanno su disco (`~/.cache/pdfix-build/tmp`, o
  * `PDFIX_BUILD_TMPDIR`): `/tmp` può essere un tmpfs troppo piccolo per
- * electron-builder e per l'estrazione di quattro pacchetti.
+ * electron-builder e per l'estrazione dei pacchetti.
  */
 
 import { spawnSync } from 'node:child_process'
@@ -36,17 +36,19 @@ import { isEntrypoint, paths, readJson } from './lib/release-meta.js'
 import { buildTmpDir, hasCommand } from './lib/system.js'
 
 /** Opzione di `run-packaged-e2e.js` per ciascun target Linux. */
-export const E2E_FLAGS = { deb: '--deb', rpm: '--rpm', AppImage: '--appimage', snap: '--snap' }
+export const E2E_FLAGS = { deb: '--deb', rpm: '--rpm', AppImage: '--appimage' }
 
 /** Strumenti dell'host, con il pacchetto Debian/Ubuntu che li fornisce. */
 export const REQUIRED_TOOLS = {
-  build: { fakeroot: 'fakeroot', rpmbuild: 'rpm', mksquashfs: 'squashfs-tools' },
+  build: { fakeroot: 'fakeroot', rpmbuild: 'rpm' },
   certify: {
     'dpkg-deb': 'dpkg-dev',
     rpm: 'rpm',
     rpm2cpio: 'rpm',
     cpio: 'cpio',
-    unsquashfs: 'squashfs-tools',
+    objdump: 'binutils',
+    appstreamcli: 'appstream',
+    'desktop-file-validate': 'desktop-file-utils',
     'xvfb-run': 'xvfb',
   },
 }
@@ -86,7 +88,7 @@ export function certificationSteps({ build, linuxTargets }) {
   steps.push({ label: 'Ogni formato dichiarato è stato prodotto', ...node('verify-release-artifacts.js') })
   if (linuxTargets.includes('deb')) steps.push({ label: 'Certificazione del .deb', ...node('verify-deb.js') })
   if (linuxTargets.includes('rpm')) steps.push({ label: 'Certificazione del .rpm', ...node('verify-rpm.js') })
-  if (linuxTargets.includes('snap')) steps.push({ label: "Verifica dell'immagine snap", ...node('snap-finalize.js') })
+  steps.push({ label: 'Norme di Debian, Ubuntu, Fedora e Red Hat', ...node('verify-linux-packages.js') })
   steps.push({ label: 'Runtime inclusi: rilocazione, PATH disattivato, bwrap', ...node('smoke-packaged.js') })
   for (const target of linuxTargets) {
     if (E2E_FLAGS[target]) {

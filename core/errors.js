@@ -64,6 +64,7 @@ export const ERROR_MESSAGES = {
 
   'pages.empty': 'Indica almeno una pagina (per esempio 1-3,7).',
   'pages.outOfRange': 'Pagina {page} inesistente: il documento ha {count} pagine.',
+  'pages.outOfRange.one': 'Pagina {page} inesistente: il documento ha {count} pagina.',
   'pages.invalid': 'Selezione non valida: «{part}». Usa numeri e intervalli, come 1-3,7.',
   'pages.reversed': 'Intervallo rovesciato: «{part}».',
   'pages.none': 'La selezione non contiene pagine.',
@@ -124,7 +125,8 @@ function textOf(value) {
  * @param {Record<string, unknown>} [params]
  */
 export function formatErrorMessage(code, params = {}) {
-  const template = ERROR_MESSAGES[code] ?? ERROR_MESSAGES.internal
+  const singular = params.count === 1 ? ERROR_MESSAGES[`${code}.one`] : undefined
+  const template = singular ?? ERROR_MESSAGES[code] ?? ERROR_MESSAGES.internal
   return template.replace(/\{(\w+)\}/g, (placeholder, name) => {
     const value =
       name === 'operation'

@@ -270,12 +270,12 @@ test('la sezione scelta esiste nell archivio Debian', () => {
   assert.ok(sections.includes(SECTION), `${SECTION} deve essere una sezione valida`)
 })
 
-test('il copyright ha forma DEP-5 e rimanda alle licenze comuni', () => {
+test('il copyright ha forma DEP-5 e porta la licenza per intero', () => {
   const copyright = renderCopyright(readFileSync(paths.license, 'utf8'))
   assert.ok(copyright.startsWith('Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/'))
   assert.match(copyright, /^Files: \*$/m)
   assert.match(copyright, /^License: AGPL-3\+$/m)
-  assert.match(copyright, /\/usr\/share\/common-licenses\/AGPL-3/)
+  assert.match(copyright, /END OF TERMS AND CONDITIONS/, 'l AGPL non sta in /usr/share/common-licenses')
   assert.match(copyright, /^ \.$/m, 'righe vuote scritte come " ."')
   assert.equal(detectLicense('licenza sconosciuta'), null)
 })
@@ -369,7 +369,7 @@ test('le attese sugli artefatti si leggono dai target del manifesto', () => {
   )
   assert.deepEqual(
     expectedArtifacts(manifest, 'linux').map(({ suffix }) => suffix),
-    ['.deb', '.rpm', '.AppImage', '.snap'],
+    ['.deb', '.rpm', '.AppImage'],
   )
 })
 
@@ -406,7 +406,7 @@ test('gli script di build non elencano i target sulla riga di comando', () => {
   // l'architettura del runner, e il DMG Intel non nasceva mai. I target restano
   // dichiarati in `build`, la riga di comando sceglie solo il sistema.
   const scripts = readJson(paths.packageJson).scripts
-  const nomiTarget = /electron-builder[^"]*\b(deb|rpm|AppImage|snap|portable|nsis|dmg|zip)\b/
+  const nomiTarget = /electron-builder[^"]*\b(deb|rpm|AppImage|portable|nsis|dmg|zip)\b/
 
   for (const [nome, comando] of Object.entries(scripts)) {
     if (comando.includes('electron-builder')) assert.doesNotMatch(comando, nomiTarget, `${nome} non deve fissare i target`)
@@ -435,7 +435,7 @@ test('costruire i pacchetti non cambia la versione: il bump sta solo negli scrip
 
   const catena = readFileSync(path.join(paths.root, 'scripts', 'package-linux.js'), 'utf8')
   assert.doesNotMatch(catena, /version:bump|version-bump/)
-  for (const step of certificationSteps({ build: true, linuxTargets: ['deb', 'rpm', 'AppImage', 'snap'] })) {
+  for (const step of certificationSteps({ build: true, linuxTargets: ['deb', 'rpm', 'AppImage'] })) {
     assert.doesNotMatch(step.args.join(' '), /version:bump|dist:bump/, step.label)
   }
 })
@@ -458,9 +458,8 @@ test('i workflow costruiscono senza bump e pubblicano ogni formato', () => {
 })
 
 test('nessuno script di build tenta di pubblicare', () => {
-  // Con `publish: null` nel manifesto electron-builder risolve comunque il
-  // publisher dello Snap Store quando la build parte da un tag: sul runner
-  // cercava `snapcraft`, non lo trovava e faceva fallire una release già
+  // Con `publish: null` nel manifesto electron-builder può comunque cercare un
+  // publisher quando la build parte da un tag, e far fallire una release già
   // costruita e verificata. Gli artefatti li pubblica il workflow, non lui.
   const scripts = readJson(paths.packageJson).scripts
 

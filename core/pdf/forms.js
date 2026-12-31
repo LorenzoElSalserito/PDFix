@@ -56,7 +56,7 @@ export function describeField(field) {
   }
   // Pulsanti e firme non si compilano: restano visibili nell'elenco, ma non
   // diventano parametri.
-  return { name, type: 'altro', value: null }
+  return { name, type: 'other', value: null }
 }
 
 /** Descrittore di parametro corrispondente a un campo compilabile. */

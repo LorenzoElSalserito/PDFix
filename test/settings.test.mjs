@@ -162,3 +162,17 @@ test('il renderer non riscrive lastFolder, stato interno del main', () => {
     cleanup()
   }
 })
+
+test('gli assistenti partono spenti e senza cartelle, e i valori non validi non passano', () => {
+  assert.equal(defaultSettings().assistantAccess, 'off')
+  assert.deepEqual(defaultSettings().assistantFolders, [])
+  assert.equal(normalizeSettings({ assistantAccess: 'tutto' }).assistantAccess, 'off')
+  const folder = path.resolve(tmpdir())
+  assert.deepEqual(normalizeSettings({ assistantFolders: [folder, 'relativa', 7, path.join(folder, 'x', '..')] }).assistantFolders, [folder])
+})
+
+test('il renderer apre agli assistenti solo cartelle scelte dalla persona', () => {
+  const chosen = path.resolve(tmpdir())
+  assert.deepEqual(rendererPatch({ assistantFolders: [chosen, '/etc'] }, (folder) => folder === chosen), { assistantFolders: [chosen] })
+  assert.deepEqual(rendererPatch({ assistantFolders: ['/etc'] }), { assistantFolders: [] })
+})

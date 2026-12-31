@@ -25,10 +25,18 @@ function admit(documents, filePaths) {
   return files
 }
 
-export function registerFileHandlers({ getWindow, settings, documents }) {
+export function registerFileHandlers({ getWindow, settings, documents, takeLaunchedFiles }) {
   ipcMain.handle('files:choose', async () => {
     try {
       return await chooseFiles()
+    } catch (error) {
+      return failure(error)
+    }
+  })
+
+  ipcMain.handle('files:take-launched', () => {
+    try {
+      return admit(documents, takeLaunchedFiles())
     } catch (error) {
       return failure(error)
     }

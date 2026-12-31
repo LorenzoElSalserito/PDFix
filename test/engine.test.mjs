@@ -271,6 +271,24 @@ test('un file danneggiato produce un errore comprensibile', async () => {
   }
 })
 
+test('un PDF con l’intestazione giusta ma senza pagine leggibili è un file danneggiato', async () => {
+  const { dir, output, cleanup } = workspace()
+  const oggetto = (testo) => `%PDF-1.7\n1 0 obj\n${testo}\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF`
+  const casi = { intestazione: '%PDF-1.7\nnon è un PDF', catalogo: oggetto('<<>>'), pagine: oggetto('<< /Type /Catalog >>') }
+  try {
+    for (const [nome, testo] of Object.entries(casi)) {
+      const file = path.join(dir, `${nome}.pdf`)
+      writeFileSync(file, testo)
+      for (const operation of ['optimize', 'convert']) {
+        const result = await runRequest({ operation, files: [file], output })
+        assert.equal(result.code, 'pdf.corrupted', `${operation}, ${nome}: ${result.error}`)
+      }
+    }
+  } finally {
+    cleanup()
+  }
+})
+
 // ----------------------------------------------------------- diagnostica ---
 
 test('diagnostics riporta il limite di heap del processo', async () => {

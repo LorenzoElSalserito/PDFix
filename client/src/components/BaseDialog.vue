@@ -2,6 +2,7 @@
   <div
     v-if="open"
     :data-testid="testid"
+    :data-full-window="full ? '' : undefined"
     :class="[
       'fixed inset-0 z-50 flex animate-fade-in justify-center bg-scrim',
       full ? 'items-stretch' : 'items-start overflow-y-auto p-2 sm:items-center sm:p-4',

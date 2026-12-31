@@ -1,5 +1,5 @@
 <template>
-  <div>
+  <div ref="root" class="scroll-mb-4">
     <!-- Regioni sempre presenti: un lettore di schermo annuncia ciò che vi
          compare dentro, non una regione che nasce già piena. -->
     <div role="status" aria-live="polite">
@@ -13,7 +13,7 @@
           <path d="M21 12a9 9 0 00-9-9" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" />
         </svg>
         <span class="tabular-nums">
-          {{ t('status.progress', { current: progress.index + 1, total: progress.total, pages: progress.pages }) }}
+          {{ t('status.progress', { current: progress.index + 1, total: progress.total, pages: progress.pages, count: progress.pages }) }}
         </span>
       </div>
 
@@ -125,7 +125,7 @@
 </template>
 
 <script setup>
-import { computed, useId } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import { formatSize } from '../lib/format.js'
 import { useI18n } from '../composables/useI18n.js'
 
@@ -145,6 +145,17 @@ const props = defineProps({
 })
 
 defineEmits(['open', 'compare', 'reveal'])
+
+const root = ref(null)
+
+/** L'esito sta in fondo alla pagina: chi ha premuto un comando più in alto deve vederlo comparire. */
+watch(
+  [() => Boolean(props.progress), () => props.success, () => props.error],
+  (state) => {
+    if (state.some(Boolean)) root.value?.scrollIntoView({ block: 'nearest' })
+  },
+  { flush: 'post' },
+)
 
 const hasButtons = computed(
   () => (!props.actions.folder && props.actions.open.length > 0) || Boolean(props.actions.compare) || Boolean(props.actions.reveal),

@@ -215,7 +215,7 @@ export const OPERATIONS = [
 ]
 
 export function installBridge(overrides = {}) {
-  const listeners = { progress: [], menu: [], settings: [] }
+  const listeners = { progress: [], menu: [], settings: [], launched: [] }
 
   // Il processo principale restituisce sempre lo stato aggiornato dopo un
   // salvataggio: il doppio si comporta allo stesso modo, altrimenti i test
@@ -230,6 +230,11 @@ export function installBridge(overrides = {}) {
     chooseFile: vi.fn(async () => '/tmp/loghi/logo.png'),
     readFileBytes: vi.fn(async () => new Uint8Array([1, 2, 3])),
     revealFile: vi.fn(async (filePath) => ({ ok: true, path: filePath })),
+    launchedFiles: vi.fn(async () => []),
+    onFilesLaunched: vi.fn((listener) => {
+      listeners.launched.push(listener)
+      return () => {}
+    }),
     run: vi.fn(async () => ({ ok: true, output: '/tmp/out.pdf', pages: 3, bytes: 4096, pdfa: false })),
     diagnostics: vi.fn(async () => ({ ok: true, heapLimitMb: 4096, totalMemoryMb: 16000 })),
     inspect: vi.fn(async () => ({
@@ -277,6 +282,10 @@ export function installBridge(overrides = {}) {
       listeners.menu.push(listener)
       return () => {}
     }),
+    assistants: {
+      launch: vi.fn(async () => ({ command: '/opt/PDFix/pdfix', args: ['/tmp/pdfix-mcp.cjs'], env: {} })),
+      chooseFolder: vi.fn(async () => null),
+    },
     viewer: {
       open: vi.fn(async (filePath) => ({ handle: 'h1', size: 1024, name: filePath.split('/').pop() })),
       read: vi.fn(async (_handle, begin, end) => new Uint8Array(end - begin)),

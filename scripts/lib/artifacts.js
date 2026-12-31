@@ -4,7 +4,7 @@
  * I collaudi sui pacchetti non devono girare sulla cartella `*-unpacked` che
  * electron-builder lascia in `release/`: quella non è ciò che l'utente scarica.
  * Qui ogni formato viene aperto come lo aprirebbe il sistema di destinazione —
- * estratto (.deb, .rpm, AppImage, snap, zip), montato e copiato (.dmg),
+ * estratto (.deb, .rpm, AppImage, zip), montato e copiato (.dmg),
  * installato in silenzio (installer NSIS) — sempre in una cartella diversa da
  * quella in cui il pacchetto si installa, con uno spazio nel nome: un runtime
  * che dipende dal proprio percorso, o una riga di comando senza virgolette, si
@@ -30,7 +30,6 @@ export const PAYLOAD_EXECUTABLES = {
   deb: 'opt/PDFix/pdfix',
   rpm: 'opt/PDFix/pdfix',
   AppImage: 'squashfs-root/pdfix',
-  snap: 'pdfix',
   nsis: 'PDFix.exe',
   dmg: 'PDFix.app/Contents/MacOS/PDFix',
   zip: 'PDFix.app/Contents/MacOS/PDFix',
@@ -127,22 +126,16 @@ export function openArtifact(artifactPath) {
   }
 
   try {
-    if (format === 'snap') {
-      // unsquashfs crea da sé la cartella di destinazione e rifiuta una esistente.
-      mkdirSync(path.dirname(root), { recursive: true })
-      sh('unsquashfs', ['-q', '-no-progress', '-d', root, artifactPath])
-    } else {
-      mkdirSync(root, { recursive: true })
-      if (format === 'deb') sh('dpkg-deb', ['-x', artifactPath, root])
-      else if (format === 'rpm') sh('sh', ['-c', 'rpm2cpio "$1" | cpio -idm --quiet', 'sh', artifactPath], { cwd: root })
-      else if (format === 'AppImage') sh(artifactPath, ['--appimage-extract'], { cwd: root })
-      else if (format === 'zip') sh('ditto', ['-x', '-k', artifactPath, root])
-      else if (format === 'dmg') mountDmg(artifactPath, root, workDir)
-      else if (format === 'nsis') {
-        executable = installNsis(artifactPath, root)
-        installed = true
-      } else if (format === 'portable') copyFileSync(artifactPath, executable)
-    }
+    mkdirSync(root, { recursive: true })
+    if (format === 'deb') sh('dpkg-deb', ['-x', artifactPath, root])
+    else if (format === 'rpm') sh('sh', ['-c', 'rpm2cpio "$1" | cpio -idm --quiet', 'sh', artifactPath], { cwd: root })
+    else if (format === 'AppImage') sh(artifactPath, ['--appimage-extract'], { cwd: root })
+    else if (format === 'zip') sh('ditto', ['-x', '-k', artifactPath, root])
+    else if (format === 'dmg') mountDmg(artifactPath, root, workDir)
+    else if (format === 'nsis') {
+      executable = installNsis(artifactPath, root)
+      installed = true
+    } else if (format === 'portable') copyFileSync(artifactPath, executable)
     if (!existsSync(executable)) throw new Error(`eseguibile assente nel payload: ${path.relative(workDir, executable)}`)
   } catch (error) {
     close()

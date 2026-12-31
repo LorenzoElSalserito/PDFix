@@ -36,16 +36,19 @@ function enabledOperations(settings) {
   )
 }
 
-export function registerSettingsHandlers({ settings, onChange }) {
+export function registerSettingsHandlers({ settings, assistantFolders, onChange }) {
   ipcMain.handle('settings:get', () => snapshot(settings))
 
   ipcMain.handle('settings:set', (_event, patch) => {
-    settings.set(rendererPatch(patch))
+    const known = settings.all().assistantFolders
+    settings.set(rendererPatch(patch, (folder) => known.includes(folder) || assistantFolders.has(folder)))
     onChange()
     return snapshot(settings)
   })
 
   ipcMain.handle('settings:reset', () => {
+    // Annullare il ripristino rimette anche le cartelle aperte agli assistenti.
+    settings.all().assistantFolders.forEach((folder) => assistantFolders.allow(folder))
     settings.reset()
     onChange()
     return snapshot(settings)

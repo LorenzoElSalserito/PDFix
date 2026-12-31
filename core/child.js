@@ -4,10 +4,12 @@
  * Il processo viene creato dal main Electron con `fork`, passando i flag V8 che
  * impongono il limite di memoria configurato dall'utente. Il protocollo è
  * minimo: un messaggio di richiesta con `id`, una risposta con lo stesso `id`.
- * Il campo `kind` distingue l'esecuzione dalla sola lettura dei parametri.
+ * Il campo `kind` distingue l'esecuzione (`run`) dalle letture: i parametri di
+ * un'operazione (`inspect`) e la descrizione di un documento (`describe`).
  */
 
 import process from 'node:process'
+import { describeRequest } from './describe.js'
 import { inspectRequest, runRequest } from './engine.js'
 
 if (typeof process.send !== 'function') {
@@ -20,6 +22,10 @@ process.on('message', async (message) => {
 
   if (kind === 'inspect') {
     process.send({ id, result: await inspectRequest(request) })
+    return
+  }
+  if (kind === 'describe') {
+    process.send({ id, result: await describeRequest(request) })
     return
   }
 

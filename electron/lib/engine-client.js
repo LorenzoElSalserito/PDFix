@@ -35,7 +35,7 @@ export function createEngineClient({ engineEntry, memoryLimitMb, timeoutMs }) {
    * Esegue una richiesta sul motore.
    *
    * @param {object} request
-   * @param {{onProgress?: (progress: object) => void, kind?: 'run'|'inspect'}} [handlers]
+   * @param {{onProgress?: (progress: object) => void, kind?: 'run'|'inspect'|'describe'}} [handlers]
    * @returns {Promise<object>} busta `{ok, ...}` prodotta dal motore
    */
   function run(request, { onProgress, kind = 'run' } = {}) {

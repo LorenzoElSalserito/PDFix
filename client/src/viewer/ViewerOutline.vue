@@ -48,7 +48,7 @@
         </span>
         <span v-else class="h-5 w-5 shrink-0" aria-hidden="true" />
         <span :class="['min-w-0 flex-1 truncate', node.bold ? 'font-semibold' : '', node.italic ? 'italic' : '']">{{ node.title }}</span>
-        <span v-if="pages.has(node.id)" class="shrink-0 text-xs tabular-nums text-ink-subtle" aria-hidden="true">
+        <span v-if="pages.has(node.id)" class="shrink-0 text-xs tabular-nums text-ink-muted" aria-hidden="true">
           {{ pages.get(node.id) }}
         </span>
       </li>

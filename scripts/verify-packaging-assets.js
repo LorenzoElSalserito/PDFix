@@ -84,6 +84,10 @@ export function collectProblems() {
     if (!existsSync(filePath)) problems.push(`${label} mancante: ${path.relative(paths.root, filePath)}`)
   }
 
+  if (existsSync(paths.engineBundle) && !existsSync(paths.assistantServer)) {
+    problems.push(`server per gli assistenti mancante: ${path.relative(paths.root, paths.assistantServer)}`)
+  }
+
   // cMaps, font standard e WebAssembly di pdf.js: senza, l'anteprima e il
   // visualizzatore disegnano pagine bianche o glifi sbagliati, in silenzio.
   if (existsSync(paths.rendererIndex)) {

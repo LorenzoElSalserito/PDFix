@@ -51,7 +51,7 @@ export function hasCommand(command) {
  * Cartella temporanea su disco per la catena di packaging.
  *
  * `/tmp` può essere un tmpfs di pochi GB: electron-builder, l'estrazione di
- * AppImage, snap, .deb e .rpm e le suite e2e sui pacchetti lo riempiono in
+ * AppImage, .deb e .rpm e le suite e2e sui pacchetti lo riempiono in
  * fretta. `PDFIX_BUILD_TMPDIR` permette di scegliere un'altra posizione.
  *
  * @returns {string} percorso assoluto, creato se non esiste

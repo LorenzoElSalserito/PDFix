@@ -20,7 +20,7 @@ import {
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { PDFArray, PDFDocument, PDFRawStream, decodePDFRawStream } from '@cantoo/pdf-lib'
+import { PDFArray, PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from '@cantoo/pdf-lib'
 
 import { runRequest } from '../core/engine.js'
 import { complementOf, formatPageLabel, parsePageSelection, splitGroups } from '../core/pdf/pages.js'
@@ -427,7 +427,28 @@ test('metadata scrive titolo, autore, oggetto e parole chiave', async () => {
     assert.equal(document.getTitle(), 'Contratto')
     assert.equal(document.getAuthor(), 'Lorenzo')
     assert.equal(document.getSubject(), 'Prova')
-    assert.deepEqual(document.getKeywords(), 'a b')
+    assert.deepEqual(document.getKeywords(), 'a, b')
+  } finally {
+    space.cleanup()
+  }
+})
+
+test('un metadato che non è testo non impedisce di leggere e modificare gli altri', async () => {
+  const space = workspace()
+  try {
+    const source = await buildSource(space, 1)
+    const document = await PDFDocument.load(readFileSync(source.output))
+    document.setAuthor('Ada')
+    document.context.lookup(document.context.trailerInfo.Info).set(PDFName.of('Title'), PDFName.of('Untitled'))
+    writeFileSync(source.output, await document.save())
+
+    const read = await inspectRequest({ operation: 'metadata', files: [source.output] })
+    assert.equal(read.ok, true, read.error)
+    assert.deepEqual(read.params.map((param) => param.default), ['', 'Ada', '', ''])
+    const output = space.out('metadati.pdf')
+    const result = await runRequest({ operation: 'metadata', files: [source.output], output, params: { title: 'Nuovo', author: 'Ada', subject: '', keywords: '' } })
+    assert.equal(result.ok, true, result.error)
+    assert.equal((await PDFDocument.load(readFileSync(output), { updateMetadata: false })).getTitle(), 'Nuovo')
   } finally {
     space.cleanup()
   }

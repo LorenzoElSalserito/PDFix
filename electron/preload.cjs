@@ -29,6 +29,9 @@ function subscribe(channel, listener) {
 contextBridge.exposeInMainWorld('pdfix', {
   // File
   chooseFiles: () => ipcRenderer.invoke('files:choose'),
+  // Documenti con cui il sistema ha aperto PDFix («Apri con», doppio clic).
+  launchedFiles: () => ipcRenderer.invoke('files:take-launched'),
+  onFilesLaunched: (listener) => subscribe('files:launched', listener),
   describeDroppedFiles: (files) =>
     ipcRenderer.invoke('files:describe', Array.from(files, droppedFile)),
   chooseFile: (accept) => ipcRenderer.invoke('files:choose-one', accept),
@@ -67,6 +70,12 @@ contextBridge.exposeInMainWorld('pdfix', {
     set: (patch) => ipcRenderer.invoke('settings:set', patch),
     reset: () => ipcRenderer.invoke('settings:reset'),
     onChange: (listener) => subscribe('settings:changed', listener),
+  },
+
+  // Assistenti IA: comando che avvia il server MCP (o `null`) e cartelle da aprire loro.
+  assistants: {
+    launch: () => ipcRenderer.invoke('assistants:launch'),
+    chooseFolder: () => ipcRenderer.invoke('assistants:choose-folder'),
   },
 
   // Applicazione

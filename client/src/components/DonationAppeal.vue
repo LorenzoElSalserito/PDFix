@@ -168,7 +168,7 @@
                 <span
                   v-if="amount === SUGGESTED_AMOUNT"
                   data-testid="appeal-suggested"
-                  class="rounded-full bg-accent px-2 py-0.5 text-[0.6875rem] font-semibold leading-4 text-on-accent"
+                  class="rounded-full bg-accent px-2 py-0.5 text-xs font-semibold text-on-accent"
                 >
                   {{ t('appeal.suggested') }}
                 </span>

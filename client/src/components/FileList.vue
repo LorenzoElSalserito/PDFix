@@ -4,7 +4,7 @@
       <h2 :id="titleId" class="text-sm font-semibold text-ink">
         {{ t('files.title', { count: documents.length }) }}
       </h2>
-      <button v-if="documents.length" data-testid="clear-files" type="button" class="btn-text-danger" @click="$emit('clear')">
+      <button v-if="documents.length" data-testid="clear-files" type="button" class="btn-text-danger" :disabled="disabled" @click="$emit('clear')">
         {{ t('files.clear') }}
       </button>
     </div>
@@ -16,6 +16,7 @@
       handle=".drag-handle"
       ghost-class="opacity-30"
       :animation="reorderAnimation"
+      :disabled="disabled"
       class="space-y-2"
       @update:modelValue="$emit('update:documents', $event)"
     >
@@ -37,7 +38,11 @@
           <div
             role="button"
             tabindex="0"
-            class="drag-handle btn-icon h-8 w-8 cursor-grab text-ink-subtle active:cursor-grabbing"
+            :class="[
+              'drag-handle btn-icon h-8 w-8 text-ink-subtle',
+              disabled ? 'cursor-not-allowed opacity-50' : 'cursor-grab active:cursor-grabbing',
+            ]"
+            :aria-disabled="disabled ? 'true' : undefined"
             :data-handle-id="element.id"
             :title="t('files.drag')"
             :aria-label="t('files.reorder', { name: element.name })"
@@ -91,6 +96,7 @@
             class="btn-icon h-8 w-8 text-ink-subtle hover:bg-danger-bg hover:text-danger-ink"
             :title="t('files.remove', { name: element.name })"
             :aria-label="t('files.remove', { name: element.name })"
+            :disabled="disabled"
             @click="$emit('remove', element.id)"
           >
             <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -117,6 +123,8 @@ const props = defineProps({
   documents: { type: Array, required: true },
   /** Il visualizzatore è attivo nelle preferenze: le righe PDF offrono «Visualizza». */
   viewable: { type: Boolean, default: false },
+  /** Il motore lavora sull'elenco già inviato: finché non finisce, l'elenco non cambia. */
+  disabled: { type: Boolean, default: false },
 })
 
 const emit = defineEmits(['update:documents', 'remove', 'clear', 'view'])
@@ -146,7 +154,7 @@ const reorderAnimation = globalThis.matchMedia?.('(prefers-reduced-motion: reduc
 /** Sposta una riga di una posizione e lo annuncia; il focus resta sulla sua maniglia. */
 async function move(element, from, offset) {
   const to = from + offset
-  if (to < 0 || to >= props.documents.length) return
+  if (props.disabled || to < 0 || to >= props.documents.length) return
   const next = [...props.documents]
   next.splice(to, 0, ...next.splice(from, 1))
   emit('update:documents', next)

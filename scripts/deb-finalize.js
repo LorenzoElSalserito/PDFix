@@ -188,8 +188,9 @@ export function gzipDeterministic(text) {
 
 // -------------------------------------------------------------- copyright ---
 
+/** `common` è il nome del testo in /usr/share/common-licenses: l'AGPL lì non c'è. */
 const KNOWN_LICENSES = [
-  { test: /GNU AFFERO GENERAL PUBLIC LICENSE\s+Version 3/i, id: 'AGPL-3+', common: 'AGPL-3' },
+  { test: /GNU AFFERO GENERAL PUBLIC LICENSE\s+Version 3/i, id: 'AGPL-3+', common: null },
   { test: /GNU GENERAL PUBLIC LICENSE\s+Version 3/i, id: 'GPL-3+', common: 'GPL-3' },
   { test: /Apache License\s+Version 2\.0/i, id: 'Apache-2.0', common: 'Apache-2.0' },
   { test: /MIT License/i, id: 'MIT', common: null },
@@ -229,7 +230,7 @@ export function renderCopyright(licenseText) {
       ),
     )
   } else {
-    // Licenza non riconosciuta: il testo integrale viaggia dentro il pacchetto.
+    // Policy Debian 12.5: una licenza che il sistema non ha viaggia per intero nel pacchetto.
     for (const line of licenseText.split('\n')) {
       header.push(line.trim() === '' ? ' .' : ` ${line.replace(/\s+$/, '')}`)
     }

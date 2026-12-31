@@ -73,6 +73,7 @@
         v-if="documents.length > 0"
         :documents="documents"
         :viewable="viewerEnabled"
+        :disabled="busy"
         @update:documents="replace"
         @remove="remove"
         @clear="clear"
@@ -131,6 +132,7 @@
       @close="settingsOpen = false"
       @save="saveSettings"
       @reset="resetSettings"
+      @restore="restoreSettings"
       @diagnose="runDiagnostics"
     />
 
@@ -300,12 +302,22 @@ async function admitFiles(request, fallbackKey) {
 }
 
 function chooseFiles() {
+  // Dalla tastiera e dal menu si arriva qui anche durante un'elaborazione.
+  if (busy.value) return undefined
   return admitFiles(() => bridge.chooseFiles(), 'errors.chosen')
 }
 
 function addDroppedFiles(fileList) {
   return admitFiles(() => bridge.describeDroppedFiles(fileList), 'errors.dropped')
 }
+
+/** Ci sono documenti con cui il sistema ha aperto PDFix: entrano nell'elenco quando nessun comando ci sta lavorando. */
+const launchedWaiting = ref(false)
+watch([launchedWaiting, busy, pendingOperation], ([waiting, working, configuring]) => {
+  if (!waiting || working || configuring) return
+  launchedWaiting.value = false
+  admitFiles(async () => bridge.launchedFiles(), 'errors.chosen')
+})
 
 /**
  * Un'operazione con parametri passa prima dalla sua finestra di configurazione;
@@ -361,10 +373,14 @@ async function openSettings() {
   settingsOpen.value = true
 }
 
-async function saveSettings(values) {
+async function restoreSettings(values) {
   await storeSettings(values)
   applyPreferences()
   await refreshOperations()
+}
+
+async function saveSettings(values) {
+  await restoreSettings(values)
   settingsOpen.value = false
 }
 
@@ -410,7 +426,7 @@ function handleMenuAction(action) {
   // lo zoom lo gestisce il visualizzatore stesso. Lo stesso con l'invito aperto.
   if (viewerOpen.value || appealOpen.value) return
   if (action === 'open-files') chooseFiles()
-  else if (action === 'clear-files') clear()
+  else if (action === 'clear-files' && !busy.value) clear()
   else if (action === 'settings') openSettings()
   else if (action === 'about') openInfo()
 }
@@ -443,6 +459,8 @@ onMounted(async () => {
   applyPreferences()
   unsubscribe.push(bridge.onProgress((value) => { progress.value = value }))
   unsubscribe.push(bridge.onMenuAction(handleMenuAction))
+  unsubscribe.push(bridge.onFilesLaunched(() => { launchedWaiting.value = true }))
+  launchedWaiting.value = true
   unsubscribe.push(
     bridge.settings.onChange(async (values) => {
       if (values) settingsValues.value = values

@@ -10,7 +10,7 @@
  *
  * Prodotti:
  *   build/icon.png              1024×1024, usato dalla finestra e da AppImage
- *   build/icons/*.png           set completo per i pacchetti Linux (.deb, .rpm, snap)
+ *   build/icons/*.png           set completo per i pacchetti Linux (.deb, .rpm)
  *   build/icon.ico              Windows (NSIS ed eseguibile)
  *   build/icon.icns             macOS (bundle .app e DMG)
  *   client/src/assets/app-icon.png  icona mostrata nell'intestazione dell'app
@@ -29,8 +29,8 @@ const rendererAssetsDir = path.join(repoRoot, 'client', 'src', 'assets')
 /** Dimensione dell'icona incorporata nell'interfaccia. */
 export const RENDERER_ICON_SIZE = 256
 
-/** Dimensioni richieste dai pacchetti Linux (hicolor) e dall'icona di finestra. */
-export const LINUX_SIZES = [16, 24, 32, 48, 64, 96, 128, 256, 512, 1024]
+/** Dimensioni del tema hicolor: i desktop non guardano nelle cartelle più grandi. */
+export const LINUX_SIZES = [16, 24, 32, 48, 64, 96, 128, 256, 512]
 
 /** Dimensioni incluse nell'archivio .ico di Windows. */
 export const ICO_SIZES = [16, 24, 32, 48, 64, 128, 256]

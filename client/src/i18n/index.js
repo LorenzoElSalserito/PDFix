@@ -33,7 +33,8 @@ function interpolate(text, vars) {
  * Il secondo argomento è il testo di riserva oppure, se è un oggetto, i valori
  * dei segnaposto: `t('files.moved', { name, position, total })`. I numeri
  * entrano nella frase invece di esservi concatenati, così l'ordine delle
- * parole resta libero in ogni lingua.
+ * parole resta libero in ogni lingua. Con `count` uguale a 1 vale la voce
+ * `<chiave>.one`, se c'è: «1 pagina», non «1 pagine».
  *
  * @param {string} language
  * @returns {(key: string, fallbackOrVars?: string | object, vars?: object) => string}
@@ -43,6 +44,7 @@ export function createTranslator(language) {
   return (key, fallbackOrVars, vars) => {
     const fallback = typeof fallbackOrVars === 'string' ? fallbackOrVars : undefined
     const values = typeof fallbackOrVars === 'object' ? fallbackOrVars : vars
-    return interpolate(dictionary[key] ?? it[key] ?? fallback ?? key, values)
+    const singular = values?.count === 1 ? (dictionary[`${key}.one`] ?? it[`${key}.one`]) : undefined
+    return interpolate(singular ?? dictionary[key] ?? it[key] ?? fallback ?? key, values)
   }
 }

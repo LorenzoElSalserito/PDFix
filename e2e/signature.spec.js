@@ -267,7 +267,7 @@ test('senza immagine la finestra lo dice e non produce nulla', async () => {
     await expect(page.getByTestId('signature-stage')).toHaveCount(0)
 
     await page.getByTestId('operation-confirm').click()
-    await expect(page.getByTestId('status-error')).toContainText('obbligatorio')
+    await expect(page.getByTestId('param-image-error')).toContainText('obbligatorio')
     await expect(page.getByTestId('status-success')).toHaveCount(0)
   } finally {
     await app.cleanup()

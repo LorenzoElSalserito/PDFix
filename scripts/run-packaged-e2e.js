@@ -7,7 +7,7 @@
  * motore impacchettato e i percorsi delle risorse così come li vedrà l'utente.
  *
  *   npm run test:e2e:packaged                  # cartella unpacked della piattaforma
- *   npm run test:e2e:deb                       # payload del .deb (anche :rpm, :appimage, :snap)
+ *   npm run test:e2e:deb                       # payload del .deb (anche :rpm, :appimage)
  *   npm run test:e2e:nsis                      # installer Windows: installa, collauda, disinstalla
  *   npm run test:e2e:dmg                       # .app copiata dal .dmg dell'architettura corrente
  *   node scripts/run-packaged-e2e.js --deb --isolated
@@ -46,7 +46,6 @@ export const FORMAT_FLAGS = {
   '--deb': TARGET_SUFFIXES.deb,
   '--rpm': TARGET_SUFFIXES.rpm,
   '--appimage': TARGET_SUFFIXES.AppImage,
-  '--snap': TARGET_SUFFIXES.snap,
   '--nsis': TARGET_SUFFIXES.nsis,
   // Un .dmg per architettura: si collauda quello che questo sistema esegue.
   '--dmg': `_${process.arch}${TARGET_SUFFIXES.dmg}`,

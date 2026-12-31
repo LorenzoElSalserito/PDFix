@@ -114,6 +114,60 @@ describe('OperationDialog', () => {
     expect(wrapper.find('[data-testid="param-campo:nome"]').exists()).toBe(false)
   })
 
+  it('un parametro letto dal documento prende il posto di quello del catalogo', async () => {
+    const title = { key: 'title', type: 'text', label: 'Titolo', default: '' }
+    installBridge({ inspect: async () => ({ ok: true, params: [{ ...title, default: 'Contratto' }] }) })
+    const wrapper = mount(OperationDialog, {
+      props: { operation: { ...formfill, name: 'metadata', params: [title] }, files: ['/tmp/a.pdf'] },
+    })
+    await flushPromises()
+
+    expect(wrapper.findAll('[data-testid="param-title"]')).toHaveLength(1)
+    expect(wrapper.get('[data-testid="param-title"]').element.value).toBe('Contratto')
+  })
+
+  it('ciò che si scrive mentre il documento si legge resta', async () => {
+    const [title, author] = ['title', 'author'].map((key) => ({ key, type: 'text', label: key, default: '' }))
+    let answer
+    installBridge({ inspect: () => new Promise((resolve) => { answer = resolve }) })
+    const wrapper = mount(OperationDialog, {
+      props: { operation: { ...formfill, name: 'metadata', params: [title, author] }, files: ['/tmp/a.pdf'] },
+    })
+    await wrapper.get('[data-testid="param-title"]').setValue('Contratto 2026')
+    expect(wrapper.get('[data-testid="operation-confirm"]').element.disabled).toBe(true)
+    answer({ ok: true, params: [{ ...title, default: 'Vecchio' }, { ...author, default: 'Ada' }] })
+    await flushPromises()
+
+    await wrapper.get('[data-testid="operation-confirm"]').trigger('click')
+    expect(wrapper.emitted('confirm')[0][0]).toEqual({ title: 'Contratto 2026', author: 'Ada' })
+  })
+
+  it('la lettura di un documento non entra nella finestra riaperta su un altro', async () => {
+    const title = { key: 'title', type: 'text', label: 'Titolo', default: '' }
+    const operation = { ...formfill, name: 'metadata', params: [title] }
+    const answers = {}
+    installBridge({ inspect: ({ files }) => new Promise((resolve) => { answers[files[0]] = resolve }) })
+    const wrapper = mount(OperationDialog, { props: { operation, files: ['/tmp/a.pdf'] } })
+    await wrapper.setProps({ operation: null })
+    await wrapper.setProps({ operation, files: ['/tmp/b.pdf'] })
+    answers['/tmp/a.pdf']({ ok: true, params: [{ ...title, default: 'Titolo di A' }] })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="operation-confirm"]').element.disabled).toBe(true)
+    answers['/tmp/b.pdf']({ ok: true, params: [{ ...title, default: 'Titolo di B' }] })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="param-title"]').element.value).toBe('Titolo di B')
+  })
+
+  it('senza aver letto il documento non si può confermare', async () => {
+    for (const inspect of [async () => ({ ok: false, error: 'Documento non leggibile.' }), async () => { throw new Error('motore caduto') }]) {
+      installBridge({ inspect })
+      const wrapper = mount(OperationDialog, { props: { operation: formfill, files: ['/tmp/a.pdf'] } })
+      await flushPromises()
+      expect(wrapper.get('[data-testid="operation-inspect-error"]').text()).not.toBe('')
+      expect(wrapper.get('[data-testid="operation-confirm"]').element.disabled).toBe(true)
+    }
+  })
+
   it('non interroga il motore per le operazioni con parametri fissi', async () => {
     const { bridge } = installBridge()
     mount(OperationDialog, { props: { operation: extract, files: ['/tmp/a.pdf'] } })

@@ -32,6 +32,9 @@ const inertBridge = {
     reset: async () => null,
     onChange: () => () => {},
   },
+  assistants: { launch: async () => null, chooseFolder: async () => null },
+  launchedFiles: async () => [],
+  onFilesLaunched: () => () => {},
   onMenuAction: () => () => {},
   viewer: {
     open: unavailable,

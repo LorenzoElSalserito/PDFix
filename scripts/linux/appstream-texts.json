@@ -1,0 +1,10 @@
+{
+  "en": {
+    "summary": "Merge, split, sign and convert PDFs",
+    "description": "PDFix merges, splits, rotates, stamps, fills in, protects and converts PDF documents, and shows them in its own viewer. Everything happens on your computer: no document is ever uploaded."
+  },
+  "it": {
+    "summary": "Unisci, dividi, firma e converti i PDF",
+    "description": "PDFix unisce, divide, ruota, timbra, compila, protegge e converte i documenti PDF, e li mostra nel suo visualizzatore. Tutto avviene sul tuo computer: nessun documento viene caricato in rete."
+  }
+}

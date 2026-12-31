@@ -216,6 +216,29 @@ test('modifica dei metadati', async () => {
   }
 })
 
+test('modificare un metadato lascia gli altri come sono', async () => {
+  const app = await conDocumento()
+  try {
+    const document = await PDFDocument.load(readFileSync(app.source.output))
+    document.setTitle('Bozza')
+    document.setAuthor('Ada')
+    writeFileSync(app.source.output, await document.save())
+
+    const { page } = app
+    await addFiles(page)
+    await configura(page, 'metadata')
+    await expect(page.getByTestId('param-title')).toHaveValue('Bozza')
+    await page.getByTestId('param-title').fill('Definitivo')
+    await page.getByTestId('operation-confirm').click()
+
+    await expect(page.getByTestId('status-success')).toBeVisible()
+    const result = await PDFDocument.load(readFileSync(app.outputPath), { updateMetadata: false })
+    expect([result.getTitle(), result.getAuthor()]).toEqual(['Definitivo', 'Ada'])
+  } finally {
+    await app.cleanup()
+  }
+})
+
 test('ottimizzazione del documento', async () => {
   const app = await conDocumento({ copies: 3 })
   try {

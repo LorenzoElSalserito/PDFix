@@ -6,6 +6,7 @@ node_modules/
 # verify:packaging anche prima di rigenerarle.
 dist/
 release/
+build/linux-files/
 
 # Test
 test-results/

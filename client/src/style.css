@@ -114,6 +114,11 @@
     color: rgb(var(--ink));
   }
 
+  /* Sotto un dialogo a tutta finestra la pagina non si vede: non mostra la sua barra. */
+  html:has([data-full-window]) {
+    overflow: hidden;
+  }
+
   ::selection {
     background-color: rgb(var(--accent) / 0.25);
   }
@@ -184,6 +189,7 @@
     @apply placeholder:text-ink-subtle hover:border-ink-subtle;
     @apply focus-visible:border-accent focus-visible:outline-offset-0;
     @apply disabled:cursor-not-allowed disabled:bg-surface-hover disabled:text-ink-subtle disabled:hover:border-line-strong;
+    @apply aria-[invalid=true]:border-danger-ink;
   }
 
   .btn {
@@ -204,7 +210,8 @@
   }
 
   .btn-text {
-    @apply rounded-control px-1 text-sm text-ink-muted transition-colors hover:text-ink;
+    @apply min-h-6 rounded-control px-1 text-sm text-ink-muted transition-colors hover:text-ink;
+    @apply disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .btn-text-danger {
@@ -214,6 +221,7 @@
   .btn-icon {
     @apply inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-control text-ink-muted transition-colors;
     @apply hover:bg-surface-hover hover:text-ink active:bg-line;
+    @apply disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-ink-subtle;
   }
 
   .checkbox {

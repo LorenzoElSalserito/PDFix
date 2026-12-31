@@ -43,7 +43,8 @@
           :class="['field', param.type === 'password' ? 'w-full sm:w-80' : 'w-full']"
           :placeholder="param.placeholder"
           :value="values[param.key]"
-          :aria-describedby="helpIdOf(param)"
+          :aria-describedby="describedBy(param)"
+          :aria-invalid="problems[param.key] ? 'true' : undefined"
           @input="update(param, $event.target.value)"
         />
 
@@ -55,7 +56,8 @@
           class="field w-full font-mono"
           :placeholder="param.placeholder"
           :value="values[param.key]"
-          :aria-describedby="helpIdOf(param)"
+          :aria-describedby="describedBy(param)"
+          :aria-invalid="problems[param.key] ? 'true' : undefined"
           @input="update(param, $event.target.value)"
         ></textarea>
 
@@ -69,8 +71,9 @@
           :max="param.max"
           :step="param.step"
           :value="values[param.key]"
-          :aria-describedby="helpIdOf(param)"
-          @input="update(param, Number($event.target.value))"
+          :aria-describedby="describedBy(param)"
+          :aria-invalid="problems[param.key] ? 'true' : undefined"
+          @input="update(param, $event.target.value === '' ? '' : Number($event.target.value))"
         />
 
         <select
@@ -79,7 +82,8 @@
           :data-testid="`param-${param.key}`"
           class="field w-full sm:w-64"
           :value="values[param.key]"
-          :aria-describedby="helpIdOf(param)"
+          :aria-describedby="describedBy(param)"
+          :aria-invalid="problems[param.key] ? 'true' : undefined"
           @change="update(param, parseChoice(param, $event.target.value))"
         >
           <option v-for="option in param.options" :key="String(option.value)" :value="option.value">
@@ -93,7 +97,7 @@
             :data-testid="`param-${param.key}`"
             type="button"
             class="btn-secondary btn-sm"
-            :aria-describedby="`${fieldId(param)}-value ${helpIdOf(param) ?? ''}`.trim()"
+            :aria-describedby="`${fieldId(param)}-value ${describedBy(param) ?? ''}`.trim()"
             @click="pickFile(param)"
           >
             {{ t('operation.browse') }}
@@ -117,22 +121,34 @@
           @update:model-value="update(param, $event)"
         />
 
-        <label v-else-if="param.type === 'boolean'" class="flex cursor-pointer items-start gap-2.5">
+        <label v-else-if="param.type === 'boolean'" class="flex cursor-pointer items-start gap-3 py-0.5">
           <input
             :id="fieldId(param)"
             :data-testid="`param-${param.key}`"
             type="checkbox"
             class="checkbox mt-0.5"
             :checked="values[param.key]"
+            :aria-describedby="describedBy(param)"
             @change="update(param, $event.target.checked)"
           />
-          <span class="text-sm text-ink">
-            {{ paramHelp(param) || paramLabel(param) }}
+          <span class="flex-1">
+            <span class="block text-sm font-medium text-ink">{{ paramLabel(param) }}</span>
+            <span v-if="param.help" :id="helpIdOf(param)" class="mt-0.5 block text-xs text-ink-muted">
+              {{ paramHelp(param) }}
+            </span>
           </span>
         </label>
 
-        <p v-if="helpIdOf(param)" :id="helpIdOf(param)" class="text-xs text-ink-muted">
+        <p v-if="param.help && param.type !== 'boolean'" :id="helpIdOf(param)" class="text-xs text-ink-muted">
           {{ paramHelp(param) }}
+        </p>
+        <p
+          v-if="problems[param.key]"
+          :id="`${fieldId(param)}-error`"
+          :data-testid="`param-${param.key}-error`"
+          class="text-xs text-danger-ink"
+        >
+          {{ problems[param.key] }}
         </p>
       </div>
     </div>
@@ -145,8 +161,8 @@
         data-testid="operation-confirm"
         type="button"
         class="btn-primary px-5"
-        :disabled="inspecting"
-        @click="$emit('confirm', plainValues())"
+        :disabled="inspecting || Boolean(inspectError)"
+        @click="confirm"
       >
         {{ operationLabel }}
       </button>
@@ -155,10 +171,10 @@
 </template>
 
 <script setup>
-import { computed, ref, toRaw, useId, watch } from 'vue'
+import { computed, nextTick, ref, toRaw, useId, watch } from 'vue'
 import BaseDialog from './BaseDialog.vue'
 import SignaturePlacer from './SignaturePlacer.vue'
-import { defaultsOf, isParamVisible } from '../lib/params.js'
+import { defaultsOf, isParamVisible, paramProblem } from '../lib/params.js'
 import { engineErrorMessage } from '../lib/errors.js'
 import { useBridge } from '../composables/useBridge.js'
 import { useI18n } from '../composables/useI18n.js'
@@ -169,7 +185,7 @@ const props = defineProps({
   files: { type: Array, default: () => [] },
 })
 
-defineEmits(['close', 'confirm'])
+const emit = defineEmits(['close', 'confirm'])
 
 const { t } = useI18n()
 const bridge = useBridge()
@@ -179,8 +195,12 @@ const descriptionId = useId()
 // Le chiavi dei campi letti dal documento contengono caratteri come «:»:
 // l'identificativo usa la posizione, non la chiave.
 const fieldId = (param) => `${titleId}-param-${allParams.value.indexOf(param)}`
-/** Il testo d'aiuto, se c'è, descrive il campo; le caselle lo usano come etichetta. */
-const helpIdOf = (param) => (param.help && param.type !== 'boolean' ? `${fieldId(param)}-help` : undefined)
+/** Il testo d'aiuto, se c'è, descrive il campo. */
+const helpIdOf = (param) => (param.help ? `${fieldId(param)}-help` : undefined)
+
+/** Aiuto ed errore descrivono il campo agli strumenti assistivi. */
+const describedBy = (param) =>
+  [helpIdOf(param), problems.value[param.key] && `${fieldId(param)}-error`].filter(Boolean).join(' ') || undefined
 
 const operationLabel = computed(() =>
   props.operation ? t(`operations.${props.operation.name}.label`, props.operation.label) : '',
@@ -211,37 +231,53 @@ const values = ref({})
 const dynamicParams = ref([])
 const inspecting = ref(false)
 const inspectError = ref('')
+/** I campi già cambiati dalla persona: ciò che si legge dal documento non li tocca. */
+let edited = new Set()
+/** Gli errori compaiono alla prima conferma, poi seguono la correzione. */
+const checked = ref(false)
 
 // Ogni apertura riparte dai valori predefiniti dichiarati nel catalogo: un
 // intervallo di pagine scritto per un altro documento non deve sopravvivere.
 // Se l'operazione lo dichiara, ai parametri fissi si aggiungono quelli letti
-// dal documento — i campi di un modulo, per esempio.
+// dal documento — i campi di un modulo, per esempio — o li sostituiscono, quando
+// il documento ha già un valore.
 watch(
   () => props.operation,
-  async (operation) => {
+  async (operation, _previous, onCleanup) => {
+    // Una lettura cominciata in un'apertura precedente non parla di questo documento.
+    let current = true
+    onCleanup(() => { current = false })
+    inspecting.value = false
     values.value = defaultsOf(operation?.params)
     dynamicParams.value = []
     inspectError.value = ''
+    checked.value = false
+    edited = new Set()
     if (!operation?.inspect) return
 
     inspecting.value = true
     try {
       const result = await bridge.inspect({ operation: operation.name, files: [...props.files] })
-      if (props.operation !== operation) return // finestra già cambiata
+      if (!current) return
       if (result?.ok) {
         dynamicParams.value = result.params ?? []
-        values.value = { ...values.value, ...defaultsOf(result.params) }
+        values.value = { ...values.value, ...defaultsOf(dynamicParams.value.filter((param) => !edited.has(param.key))) }
       } else {
         inspectError.value = engineErrorMessage(result, t, t('operation.inspectFailed'))
       }
+    } catch {
+      if (current) inspectError.value = t('operation.inspectFailed')
     } finally {
-      inspecting.value = false
+      if (current) inspecting.value = false
     }
   },
   { immediate: true },
 )
 
-const allParams = computed(() => [...(props.operation?.params ?? []), ...dynamicParams.value])
+const allParams = computed(() => {
+  const read = new Set(dynamicParams.value.map((param) => param.key))
+  return [...(props.operation?.params ?? []).filter((param) => !read.has(param.key)), ...dynamicParams.value]
+})
 
 /** L'anteprima di una pagina vuole più larghezza del resto dei parametri. */
 const hasPlacement = computed(() => allParams.value.some((param) => param.type === 'placement'))
@@ -249,6 +285,31 @@ const hasPlacement = computed(() => allParams.value.some((param) => param.type =
 const visibleParams = computed(() =>
   allParams.value.filter((param) => isParamVisible(param, values.value)),
 )
+
+/** Messaggio d'errore di ogni campo che non va, per chiave. */
+const problems = computed(() => {
+  if (!checked.value) return {}
+  const found = visibleParams.value.map((param) => [param, paramProblem(param, values.value[param.key])])
+  return Object.fromEntries(
+    found
+      .filter(([, problem]) => problem)
+      .map(([param, { code, params }]) => {
+        const names = { operation: props.operation.name, param: param.key, paramLabel: param.label }
+        return [param.key, engineErrorMessage({ code, params: { ...names, ...params } }, t)]
+      }),
+  )
+})
+
+async function confirm() {
+  checked.value = true
+  const wrong = visibleParams.value.find((param) => problems.value[param.key])
+  if (!wrong) {
+    emit('confirm', plainValues())
+    return
+  }
+  await nextTick()
+  globalThis.document.getElementById(fieldId(wrong))?.focus()
+}
 
 /** Solo il nome del file scelto: il percorso intero non entra nella finestra. */
 const fileName = (filePath) => (filePath ? String(filePath).split(/[\\/]/).pop() : '')
@@ -261,6 +322,7 @@ async function pickFile(param) {
 }
 
 function update(param, value) {
+  edited.add(param.key)
   values.value = { ...values.value, [param.key]: value }
 }
 

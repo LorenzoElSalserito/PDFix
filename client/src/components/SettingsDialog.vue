@@ -117,6 +117,11 @@
         </label>
       </section>
 
+      <AssistantsSection
+        v-model:access="draft.assistantAccess"
+        v-model:folders="draft.assistantFolders"
+      />
+
       <section
         class="space-y-3 rounded-control border border-line bg-surface-sunken p-4"
         :aria-labelledby="`${titleId}-engine`"
@@ -145,9 +150,18 @@
     </div>
 
     <footer class="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3 sm:px-6 sm:py-4">
-      <button data-testid="settings-reset" type="button" class="btn-text-danger" @click="$emit('reset')">
-        {{ t('settings.reset') }}
-      </button>
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span role="status" class="text-sm text-ink-muted empty:hidden">{{ beforeReset ? t('settings.resetDone') : '' }}</span>
+        <!-- Un solo pulsante che cambia compito: il focus resta dov'è. -->
+        <button
+          :data-testid="beforeReset ? 'settings-undo-reset' : 'settings-reset'"
+          type="button"
+          :class="beforeReset ? 'btn-text' : 'btn-text-danger'"
+          @click="beforeReset ? undoReset() : reset()"
+        >
+          {{ beforeReset ? t('settings.undoReset') : t('settings.reset') }}
+        </button>
+      </div>
       <div class="ml-auto flex gap-3">
         <button type="button" class="btn-secondary" @click="$emit('close')">
           {{ t('settings.cancel') }}
@@ -162,6 +176,7 @@
 
 <script setup>
 import { computed, ref, useId, watch } from 'vue'
+import AssistantsSection from './AssistantsSection.vue'
 import BaseDialog from './BaseDialog.vue'
 import { formatMemory } from '../lib/format.js'
 import { useI18n } from '../composables/useI18n.js'
@@ -176,7 +191,7 @@ const props = defineProps({
   diagnostics: { type: Object, default: null },
 })
 
-defineEmits(['close', 'save', 'reset', 'diagnose'])
+const emit = defineEmits(['close', 'save', 'reset', 'restore', 'diagnose'])
 
 const { t } = useI18n()
 
@@ -207,6 +222,21 @@ watch(
   },
   { immediate: true },
 )
+
+/** Preferenze di prima del ripristino, finché la finestra resta aperta. */
+const beforeReset = ref(null)
+watch(() => props.open, () => (beforeReset.value = null))
+
+function reset() {
+  beforeReset.value = clone(props.values)
+  emit('reset')
+}
+
+function undoReset() {
+  // Una copia semplice: un oggetto reattivo non passa al processo principale.
+  emit('restore', clone(beforeReset.value))
+  beforeReset.value = null
+}
 
 const fieldsOf = (sectionId) => props.fields.filter((field) => field.section === sectionId)
 
