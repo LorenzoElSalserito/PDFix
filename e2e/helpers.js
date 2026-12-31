@@ -141,6 +141,24 @@ export async function mainWindowOf(app, timeout = 30_000) {
   throw new Error('finestra principale non comparsa')
 }
 
+/**
+ * Chiude l'applicazione, o la termina dicendo se rispondeva ancora.
+ *
+ * Playwright aspetta la fine del processo senza limite: una chiusura che non
+ * arriva fermerebbe il test e il worker per tre minuti, senza un motivo.
+ */
+export async function closeWithin(app, timeout = 30_000) {
+  const after = (ms, value) => new Promise((resolve) => setTimeout(resolve, ms, value).unref())
+  const closing = app.close().then(() => true)
+  if (await Promise.race([closing, after(timeout, false)])) return
+  // A chiusura chiesta Playwright rifiuta la domanda, con l'uscita del processo; se è bloccato non rifiuta nemmeno.
+  const answer = app.evaluate(() => 'il processo principale risponde').catch((error) => error.message)
+  const seen = await Promise.race([answer, after(2_000, 'il processo principale non risponde')])
+  app.process().kill('SIGKILL')
+  await closing.catch(() => {})
+  throw new Error(`PDFix non si è chiusa in ${timeout / 1000} s: ${seen}`)
+}
+
 export async function launchApp({
   openFiles = [fixtures.first, fixtures.second],
   savePath,
@@ -186,7 +204,7 @@ export async function launchApp({
     /** Violazioni della CSP viste finora (testi della console). */
     cspViolations: () => [...csp],
     async close({ keepData = false } = {}) {
-      await app.close()
+      await closeWithin(app)
       if (!keepData && !userDataDir) rmSync(dataDir, { recursive: true, force: true })
       assertNoCspViolations(csp)
     },

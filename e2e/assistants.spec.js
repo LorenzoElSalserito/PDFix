@@ -14,7 +14,7 @@ import { fixtures, launchApp, pageCountOf } from './helpers.js'
 const { startAssistantServer } = createRequire(import.meta.url)('../test/mcp-client.cjs')
 
 test('acceso nelle preferenze, un assistente unisce due PDF della cartella aperta; spento, non entra', async () => {
-  const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'pdfix-assistenti-')))
+  const root = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'pdfix-assistenti-')))
   const folder = path.join(root, 'Da unire')
   mkdirSync(folder)
   copyFileSync(fixtures.first, path.join(folder, 'uno.pdf'))
@@ -60,7 +60,7 @@ test('acceso nelle preferenze, un assistente unisce due PDF della cartella apert
 })
 
 test('la sezione si usa da tastiera e ogni comando ha un nome', async () => {
-  const folder = realpathSync(mkdtempSync(path.join(tmpdir(), 'pdfix-assistenti-')))
+  const folder = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'pdfix-assistenti-')))
   const session = await launchApp({ saveDir: folder })
   try {
     const { page } = session

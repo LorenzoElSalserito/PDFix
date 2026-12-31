@@ -20,7 +20,7 @@ const options = { skip: existsSync(serverFile) ? false : 'serve `npm run build:m
 
 /** Una cartella aperta agli assistenti, una no, e il server avviato su quelle preferenze. */
 function setUp(t, settings = {}) {
-  const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'pdfix mcp ')))
+  const root = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'pdfix mcp ')))
   const open = path.join(root, 'Aperta')
   const closed = path.join(root, 'Chiusa')
   for (const folder of [open, closed]) mkdirSync(folder)
