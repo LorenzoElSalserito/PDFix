@@ -15,7 +15,7 @@
  */
 
 const assert = require('node:assert/strict')
-const { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } = require('node:fs')
+const { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } = require('node:fs')
 const path = require('node:path')
 
 const TIMEOUT_MS = 120_000
@@ -54,7 +54,8 @@ async function check() {
   for (const folder of [dataDir, open]) mkdirSync(folder, { recursive: true })
   const documents = ['sample1.pdf', 'sample2.pdf'].map((name) => {
     copyFileSync(path.join(workDir, name), path.join(open, name))
-    return path.join(open, name)
+    // Il server dà il percorso vero: la cartella temporanea ha un nome breve su Windows ed è un collegamento su macOS.
+    return realpathSync.native(path.join(open, name))
   })
   writeFileSync(path.join(dataDir, 'pdfix-mcp.cjs'), readFileSync(path.join(process.resourcesPath, 'app.asar', 'dist', 'mcp', 'pdfix-mcp.cjs')))
 
